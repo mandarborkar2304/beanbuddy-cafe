@@ -1,5 +1,8 @@
 import os
+import sys
 import tempfile
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 # Force isolated SQLite database for tests before importing main
 _tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)

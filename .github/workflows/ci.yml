@@ -39,4 +39,4 @@ jobs:
       - name: Run FastAPI SLA & API tests (SQLite offline mode)
         env:
           DATABASE_URL: sqlite:///./ci_test.db
-        run: pytest -v tests/
+        run: python -m pytest -v tests/
