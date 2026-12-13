@@ -1,0 +1,3358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BeanBuddy Café — 2D Spatial Companion & Barista Admin</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2318181B'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34'%3E%E2%98%95%3C/text%3E%3C/svg%3E">
+
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          },
+          colors: {
+            nordic: {
+              canvas: '#F8F8F7',
+              card: '#FFFFFF',
+              border: '#E5E5E3',
+              borderLight: '#F0F0EE',
+              text: '#18181B',
+              muted: '#71717A',
+              subtle: '#A1A1AA',
+              terracotta: '#D97706',
+              terracottaLight: '#FEF3C7',
+              matcha: '#059669',
+              matchaLight: '#D1FAE5'
+            }
+          },
+          boxShadow: {
+            'subtle': '0 1px 2px 0 rgba(0, 0, 0, 0.03)',
+            'floating': '0 4px 20px -2px rgba(24, 24, 27, 0.08), 0 2px 6px -1px rgba(24, 24, 27, 0.04)',
+            'popover': '0 10px 30px -4px rgba(24, 24, 27, 0.12), 0 4px 10px -2px rgba(24, 24, 27, 0.06)'
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #F8F8F7;
+      color: #18181B;
+      overflow: hidden;
+      user-select: none;
+    }
+    .menu-scroll::-webkit-scrollbar,
+    .chat-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .menu-scroll::-webkit-scrollbar-track,
+    .chat-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .menu-scroll::-webkit-scrollbar-thumb,
+    .chat-scroll::-webkit-scrollbar-thumb {
+      background: #E5E5E3;
+      border-radius: 4px;
+    }
+    .menu-scroll::-webkit-scrollbar-thumb:hover,
+    .chat-scroll::-webkit-scrollbar-thumb:hover {
+      background: #D4D4D8;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 0.8; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.04); }
+    }
+    .pulse-glow {
+      animation: pulseGlow 2.5s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col bg-[#F8F8F7] text-[#18181B]">
+
+  <!-- ============================================================== -->
+  <!-- SLIM 56PX TOP HEADER                                           -->
+  <!-- ============================================================== -->
+  <header class="h-14 min-h-[56px] bg-white border-b border-[#E5E5E3] px-4 sm:px-6 flex items-center justify-between z-30 select-none">
+    <!-- Brand Mark & App Mode Switcher -->
+    <div class="flex items-center gap-3 sm:gap-4">
+      <div class="w-8 h-8 rounded-lg bg-zinc-900 text-white flex items-center justify-center text-sm shadow-subtle font-mono">
+        ☕
+      </div>
+      <div class="flex items-baseline gap-2">
+        <span class="font-bold text-base tracking-tight text-zinc-900">BeanBuddy</span>
+        <span class="text-[10px] font-mono font-medium text-zinc-400 hidden sm:inline">spatial/2d</span>
+      </div>
+
+      <!-- Mode Switcher Pill: Patron vs. Barista Admin -->
+      <div class="flex items-center p-0.5 rounded-xl bg-[#F4F4F3] border border-[#E5E5E3] ml-1">
+        <button id="modePatronBtn" onclick="switchAppMode('patron')" class="px-2.5 py-1 text-[11px] font-mono font-semibold rounded-lg bg-white text-zinc-900 shadow-subtle border border-[#E5E5E3] flex items-center gap-1.5 transition">
+          <span>👤</span>
+          <span>Patron</span>
+        </button>
+        <button id="modeAdminBtn" onclick="switchAppMode('admin')" class="px-2.5 py-1 text-[11px] font-mono font-medium rounded-lg text-zinc-500 hover:text-zinc-900 flex items-center gap-1.5 transition">
+          <span>👨‍🍳</span>
+          <span>Barista Admin</span>
+          <span id="adminPendingBadge" class="hidden px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[9px] font-bold">0</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Center/Right Status Badges & Action Buttons -->
+    <div class="flex items-center gap-2 sm:gap-2.5">
+      <!-- Live SSE Stream Status Dot -->
+      <div id="sseStatusPill" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F8F8F7] border border-[#E5E5E3] text-[10px] font-mono text-zinc-600" title="Real-Time Server-Sent Events Stream">
+        <span id="sseDot" class="w-1.5 h-1.5 rounded-full bg-[#059669] shadow-[0_0_6px_#059669]"></span>
+        <span id="sseLabel">SSE Live</span>
+      </div>
+
+      <!-- Scannable QR Join Button for Live Audience / Judges -->
+      <button onclick="openQRModal()" class="px-3 py-1 rounded-full border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-mono font-semibold text-emerald-800 transition flex items-center gap-1.5 shadow-subtle animate-pulse">
+        <span class="text-xs">📲</span>
+        <span>Join on Phone</span>
+      </button>
+
+      <!-- Cloud SQL Row Count Badge -->
+      <div id="dbHealthPill" class="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F8F8F7] border border-[#E5E5E3] text-[10px] font-mono text-zinc-600" title="Database Sync">
+        <span class="text-zinc-400">🗄️</span>
+        <span id="dbStatsText">DB: 3P • 3O • 13M</span>
+      </div>
+
+      <!-- Sound & Web Speech Voice Toggle -->
+      <button id="soundToggleBtn" onclick="toggleAudio()" class="w-8 h-8 rounded-lg border border-[#E5E5E3] bg-white hover:bg-zinc-50 text-zinc-700 flex items-center justify-center text-xs transition shadow-subtle" title="Toggle Voice & Sound">
+        <span id="soundIcon">🔊</span>
+      </button>
+
+      <!-- Floor Reset Button -->
+      <button onclick="resetFloor()" class="px-2.5 py-1 rounded-lg border border-[#E5E5E3] bg-white hover:bg-zinc-50 text-zinc-700 text-xs font-medium transition shadow-subtle flex items-center gap-1" title="Reset Demo Floor">
+        <span class="text-zinc-400">↺</span>
+        <span class="hidden sm:inline">Reset</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ============================================================== -->
+  <!-- MAIN WORKSPACE                                                 -->
+  <!-- ============================================================== -->
+  <main class="h-[calc(100vh-56px)] w-full overflow-hidden relative">
+
+    <!-- ============================================================== -->
+    <!-- 1. PATRON VIEW: 2D FLOOR (68%) & BENTO DOCK (32%)              -->
+    <!-- ============================================================== -->
+    <div id="patronViewContainer" class="w-full h-full flex flex-col lg:flex-row overflow-hidden relative">
+
+      <!-- LEFT: 68% HIGH-CONTRAST 2D ARCHITECTURAL CANVAS FLOOR -->
+      <section class="relative lg:w-[68%] w-full h-[50vh] lg:h-full bg-[#FAF9F6] overflow-hidden flex items-center justify-center">
+        <!-- 2D Canvas Element -->
+        <canvas id="cafeCanvas" class="w-full h-full block cursor-pointer"></canvas>
+
+        <!-- Floating Spatial Overlay Pill (Top-Left) -->
+        <div class="absolute top-4 left-4 pointer-events-none z-10 flex items-center gap-2 bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-full border border-[#E5E5E3] shadow-subtle text-[11px] font-mono text-zinc-700">
+          <span class="w-2 h-2 rounded-full bg-[#D97706] animate-pulse"></span>
+          <span>Mocha: <strong id="mochaStatusText" class="font-semibold text-zinc-900">Lounging</strong></span>
+          <span class="text-zinc-300">•</span>
+          <span id="canvasOccupancyText">3 / 6 Tables Active</span>
+        </div>
+
+        <!-- Quick Hint Bar (Bottom-Left) -->
+        <div class="absolute bottom-4 left-4 pointer-events-none z-10 hidden sm:flex items-center gap-2 bg-white/90 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-[#E5E5E3] text-[10px] text-zinc-500 font-mono shadow-subtle">
+          <span>💡 Click any patron to connect; click an empty table to seat yourself!</span>
+        </div>
+
+        <!-- Connect & Icebreaker Popover (Triggered on patron click) -->
+        <div id="icebreakerPopover" class="hidden absolute z-30 w-80 bg-white rounded-2xl border border-[#E5E5E3] shadow-popover p-4 transition-all duration-200">
+          <div class="flex items-start justify-between">
+            <div class="flex items-center gap-2.5">
+              <div id="popAvatarEmoji" class="w-10 h-10 rounded-xl bg-zinc-100 border border-[#E5E5E3] flex items-center justify-center text-xl shadow-subtle">
+                🧑💻
+              </div>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span id="popAvatarName" class="font-bold text-xs text-zinc-900 leading-tight">Rohan</span>
+                  <span id="popActivityBadge" class="text-[10px]">💻</span>
+                </div>
+                <div id="popAvatarTable" class="text-[10px] font-mono text-[#059669] flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#059669]"></span>
+                  <span>Table 2 • Open to Chat</span>
+                </div>
+              </div>
+            </div>
+            <button onclick="closeIcebreakerPopover()" class="text-zinc-400 hover:text-zinc-600 text-xs p-1">✕</button>
+          </div>
+
+          <div class="mt-2.5 pt-2 border-t border-[#F0F0EE]">
+            <div class="text-[9px] uppercase font-mono text-zinc-400 mb-0.5">Current Focus / Status</div>
+            <div id="popAvatarMood" class="text-xs text-zinc-700 italic">"Preparing system design notes, need steady caffeine"</div>
+          </div>
+
+          <!-- Tailored Gemini Icebreaker Box -->
+          <div class="mt-2.5 p-2.5 bg-amber-50/80 rounded-xl border border-amber-200/90 text-xs">
+            <div class="flex items-center justify-between text-[#D97706] font-mono text-[10px] font-semibold mb-1">
+              <span>✨ Gemini Conversation Starter</span>
+              <button onclick="refreshIcebreaker()" class="hover:text-amber-800 text-[10px]" title="Regenerate">↻ New</button>
+            </div>
+            <p id="popIcebreakerText" class="text-zinc-800 leading-snug italic text-[11px]">
+              Generating tailored icebreaker...
+            </p>
+          </div>
+
+          <!-- Actions -->
+          <div class="mt-3 flex items-center gap-1.5">
+            <button onclick="postIcebreakerToChat()" class="flex-1 py-1.5 px-2 bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg text-[11px] font-medium transition shadow-subtle flex items-center justify-center gap-1">
+              <span>💬</span>
+              <span>Post to Lounge Chat</span>
+            </button>
+            <button onclick="orderForSelectedPatron()" class="py-1.5 px-2.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 rounded-lg text-[11px] font-medium transition" title="Order a drink for them">
+              ☕ Order
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: 32% BENTO CONTROL DOCK (MENU, LOUNGE, ASK BARISTA) -->
+      <aside id="sidebarDock" class="lg:w-[32%] w-full h-[50vh] lg:h-full bg-white border-t lg:border-t-0 lg:border-l border-[#E5E5E3] flex flex-col h-full overflow-hidden p-4 sm:p-5 select-none">
+
+        <!-- TOP SECTION: Segmented Tabs (shrink-0) -->
+        <div class="shrink-0 mb-3">
+          <div class="w-full bg-[#F4F4F3] p-1 rounded-xl flex items-center gap-1 border border-[#E5E5E3]">
+            <button id="tabMenuBtn" onclick="switchDockTab('menu')" class="flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all duration-150 bg-white text-zinc-900 shadow-subtle border border-[#E5E5E3]">
+              Menu & Order
+            </button>
+            <button id="tabChatBtn" onclick="switchDockTab('chat')" class="flex-1 py-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900 rounded-lg transition-all duration-150">
+              Lounge Chat
+            </button>
+            <button id="tabBaristaBtn" onclick="switchDockTab('barista')" class="flex-1 py-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900 rounded-lg transition-all duration-150 flex items-center justify-center gap-1">
+              <span>💬</span>
+              <span>Ask Barista</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- MIDDLE CONTENT AREA (flex-1 min-h-0 overflow-hidden) -->
+        <div class="flex-1 min-h-0 flex flex-col overflow-hidden">
+
+          <!-- ========================================== -->
+          <!-- TAB 1: MENU & ORDER                        -->
+          <!-- ========================================== -->
+          <div id="tabMenuContent" class="flex-1 min-h-0 flex flex-col overflow-hidden">
+
+            <!-- WAY 3: Quick-Switch Patron Pills -->
+            <div class="shrink-0 mb-2">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[10px] font-mono uppercase tracking-wider text-zinc-400 font-semibold">Active Patrons</span>
+                <span id="quickPatronCount" class="text-[10px] font-mono text-zinc-500">3 Seated</span>
+              </div>
+              <div id="quickPatronPills" class="flex items-center gap-1.5 overflow-x-auto pb-1 menu-scroll text-[11px] font-mono">
+                <!-- Dynamically populated: e.g. [🧑💻 Rohan · T2] [👩🎨 Ananya · T3] [🤝 Kabir · T5] [+ Join] -->
+              </div>
+            </div>
+
+            <!-- WAY 1: Seated Patron Selector Dropdown -->
+            <div class="shrink-0 flex items-center justify-between gap-2 mb-2">
+              <label class="text-[11px] font-mono text-zinc-500 uppercase tracking-wider">Patron:</label>
+              <select id="patronSelect" onchange="onPatronChange()" class="flex-1 bg-[#F8F8F7] text-zinc-900 rounded-lg px-2.5 py-1 text-xs border border-[#E5E5E3] focus:outline-none focus:border-zinc-900 transition truncate">
+                <!-- Dynamically populated immediately on load -->
+              </select>
+              <button onclick="openSeatModalForTable(null)" class="px-2 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-[10px] font-mono rounded-lg transition" title="Seat New Guest">
+                + Seat
+              </button>
+            </div>
+
+            <!-- Gemini Predictive Fast-Track Pick Banner (shrink-0) -->
+            <div id="predictivePickBanner" class="shrink-0 p-2.5 bg-gradient-to-r from-emerald-50/80 via-teal-50/50 to-emerald-50/80 rounded-xl border border-emerald-200/90 flex items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-base">⚡</span>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-[9px] uppercase font-mono font-bold text-[#059669]">Gemini Predictive Pick</span>
+                    <span id="predictiveWaitBadge" class="text-[9px] font-mono bg-[#D1FAE5] text-[#059669] px-1.5 rounded">~45s prep</span>
+                  </div>
+                  <div id="predictiveItemName" class="text-xs font-bold text-zinc-900 truncate">Honey Lavender Latte</div>
+                  <div id="predictiveFastTrackHint" class="hidden text-[10px] font-mono text-amber-700 truncate"></div>
+                </div>
+              </div>
+              <button onclick="orderPredictivePick()" class="shrink-0 px-2.5 py-1 bg-[#059669] hover:bg-emerald-700 text-white font-medium text-[11px] rounded-lg transition shadow-subtle">
+                Order
+              </button>
+            </div>
+
+            <!-- Category Filter Pills (shrink-0) -->
+            <div class="shrink-0 flex items-center gap-1 overflow-x-auto pb-1.5 mb-1.5 menu-scroll text-[11px]">
+              <button onclick="filterCategory('All', this)" class="cat-pill px-2.5 py-0.5 rounded-full font-medium transition bg-zinc-900 text-white shadow-subtle">All</button>
+              <button onclick="filterCategory('Coffee', this)" class="cat-pill px-2.5 py-0.5 rounded-full font-medium text-zinc-500 hover:text-zinc-900 bg-[#F4F4F3] border border-[#E5E5E3] transition">Coffee</button>
+              <button onclick="filterCategory('Matcha & Tea', this)" class="cat-pill px-2.5 py-0.5 rounded-full font-medium text-zinc-500 hover:text-zinc-900 bg-[#F4F4F3] border border-[#E5E5E3] transition whitespace-nowrap">Matcha & Tea</button>
+              <button onclick="filterCategory('Bakery', this)" class="cat-pill px-2.5 py-0.5 rounded-full font-medium text-zinc-500 hover:text-zinc-900 bg-[#F4F4F3] border border-[#E5E5E3] transition">Bakery</button>
+              <button onclick="filterCategory('Savory', this)" class="cat-pill px-2.5 py-0.5 rounded-full font-medium text-zinc-500 hover:text-zinc-900 bg-[#F4F4F3] border border-[#E5E5E3] transition">Savory</button>
+            </div>
+
+            <!-- 13 Scrollable Menu Items -->
+            <div id="menuItemsContainer" class="flex-1 min-h-0 overflow-y-auto pr-1 menu-scroll space-y-1.5">
+              <!-- Item 1 -->
+              <button onclick="placeOrder('Honey Lavender Latte')" class="menu-item-btn w-full p-2 rounded-xl bg-[#F8F8F7] hover:bg-white border border-[#E5E5E3] hover:border-zinc-400 transition text-left flex items-center justify-between gap-2 shadow-subtle" data-item="Honey Lavender Latte" data-category="Coffee">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-base shrink-0">☕</span>
+                  <div class="truncate">
+                    <div class="font-medium text-xs text-zinc-900 truncate">Honey Lavender Latte</div>
+                    <div class="text-[10px] text-zinc-400 truncate">Oat milk & lavender infusion</div>
+                  </div>
+                </div>
+                <span class="shrink-0 text-[10px] font-mono text-zinc-400">$5.50</span>
+              </button>
+              <!-- Item 2 -->
+              <button onclick="placeOrder('Vanilla Bean Flat White')" class="menu-item-btn w-full p-2 rounded-xl bg-[#F8F8F7] hover:bg-white border border-[#E5E5E3] hover:border-zinc-400 transition text-left flex items-center justify-between gap-2 shadow-subtle" data-item="Vanilla Bean Flat White" data-category="Coffee">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-base shrink-0">☕</span>
+                  <div class="truncate">
+                    <div class="font-medium text-xs text-zinc-900 truncate">Vanilla Bean Flat White</div>
+                    <div class="text-[10px] text-zinc-400 truncate">Double ristretto with microfoam</div>
+                  </div>
+                </div>
+                <span class="shrink-0 text-[10px] font-mono text-zinc-400">$5.25</span>
+              </button>
+              <!-- Item 3 -->
+              <button onclick="placeOrder('Cold Brew Tonic')" class="menu-item-btn w-full p-2 rounded-xl bg-[#F8F8F7] hover:bg-white border border-[#E5E5E3] hover:border-zinc-400 transition text-left flex items-center justify-between gap-2 shadow-subtle" data-item="Cold Brew Tonic" data-category="Coffee">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-base shrink-0">🧊</span>
+                  <div class="truncate">
+                    <div class="font-medium text-xs text-zinc-900 truncate">Cold Brew Tonic</div>
+                    <div class="text-[10px] text-zinc-400 truncate">Ethiopian single-origin & citrus</div>
+                  </div>
+                </div>
+                <span class="shrink-0 text-[10px] font-mono text-zinc-400">$5.75</span>
+              </button>
+              <!-- Item 4 -->
+              <button onclick="placeOrder('Caramel Cloud Macchiato')" class="menu-item-btn w-full p-2 rounded-xl bg-[#F8F8F7] hover:bg-white border border-[#E5E5E3] hover:border-zinc-400 transition text-left flex items-center justify-between gap-2 shadow-subtle" data-item="Caramel Cloud Macchiato" data-category="Coffee">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-base shrink-0">☕</span>
+                  <div class="truncate">
+                    <div class="font-medium text-xs text-zinc-900 truncate">Caramel Cloud Macchiato</div>
+                    <div class="text-[10px] text-zinc-400 truncate">Espresso with salted caramel foam</div>
+                  </div>
+                </div>
+                <span class="shrink-0 text-[10px] font-mono text-zinc-400">$5.80</span>
+              </button>
+              <!-- Item 5 -->
+              <button onclick="placeOrder('Ceremonial Matcha Latte')" class="menu-item-btn w-full p-2 rounded-xl bg-[#F8F8F7] hover:bg-white border border-[#E5E5E3] hover:border-zinc-400 transition text-left flex items-center justify-between gap-2 shadow-subtle" data-item="Ceremonial Matcha Latte" data-category="Matcha & Tea">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-base shrink-0">🍵</span>
+                  <div class="truncate">
+                    <div class="font-medium text-xs text-zinc-900 truncate">Ceremonial Matcha Latte</div>
+                    <div class="text-[10px] text-zinc-400 truncate">Stone-ground Uji matcha & oat</div>
+                  </div>
+                </div>
+                <span class="shrink-0 text-[10px] font-mono text-zinc-400">$6.00</span>
+              </button>
+              <!-- Item 6 -->
+              <button onclick="placeOrder('Hojicha Roasted Tea Latte')" class="menu-item-btn w-full p-2 rounded-xl bg-[#F8F8F7] hover:bg-white border border-[#E5E5E3] hover:border-zinc-400 transition text-left flex items-center justify-between gap-2 shadow-subtle" data-item="Hojicha Roasted Tea Latte" data-category="Matcha & Tea">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-base shrink-0">🍵</span>
+                  <div class="truncate">
+                    <div class="font-medium text-xs text-zinc-900 truncate">Hojicha Roasted Latte</div>
+                    <div class="text-[10px] text-zinc-400 truncate">Toasty Kyoto roasted green tea</div>
+                  </div>
+                </div>
+                <span class="shrink-0 text-[10px] font-mono text-zinc-400">$5.85</span>
+              </button>
+              <!-- Item 7 -->
+              <button onclick="placeOrder('Brown Sugar Boba')" class="menu-item-btn w-full p-2 rounded-xl bg-[#F8F8F7] hover:bg-white border border-[#E5E5E3] hover:border-zinc-400 transition text-left flex items-center justify-between gap-2 shadow-subtle" data-item="Brown Sugar Boba" data-category="Matcha & Tea">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-base shrink-0">🧋</span>
+                  <div class="truncate">
+                    <div class="font-medium text-xs text-zinc-900 truncate">Brown Sugar Boba</div>
+                    <div class="text-[10px] text-zinc-400 truncate">Slow-simmered tapioca pearls</div>
+                  </div>
+                </div>
+                <span class="shrink-0 text-[10px] font-mono text-zinc-400">$6.25</span>
+              </button>
+              <!-- Item 8 -->
+              <button onclick="placeOrder('Jasmine Lychee Iced Tea')" class="menu-item-btn w-full p-2 rounded-xl bg-[#F8F8F7] hover:bg-white border border-[#E5E5E3] hover:border-zinc-400 transition text-left flex items-center justify-between gap-2 shadow-subtle" data-item="Jasmine Lychee Iced Tea" data-category="Matcha & Tea">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-base shrink-0">🧋</span>
+                  <div class="truncate">
+                    <div class="font-medium text-xs text-zinc-900 truncate">Jasmine Lychee Iced Tea</div>
+                    <div class="text-[10px] text-zinc-400 truncate">Cold-steeped blossom & lychee</div>
+                  </div>
+                </div>
+                <span class="shrink-0 text-[10px] font-mono text-zinc-400">$5.50</span>
+              </button>
+              <!-- Item 9 -->
+              <button onclick="placeOrder('Warm Almond Croissant')" class="menu-item-btn w-full p-2 rounded-xl bg-[#F8F8F7] hover:bg-white border border-[#E5E5E3] hover:border-zinc-400 transition text-left flex items-center justify-between gap-2 shadow-subtle" data-item="Warm Almond Croissant" data-category="Bakery">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-base shrink-0">🥐</span>
+                  <div class="truncate">
+                    <div class="font-medium text-xs text-zinc-900 truncate">Warm Almond Croissant</div>
+                    <div class="text-[10px] text-zinc-400 truncate">Flaky butter pastry & frangipane</div>
+                  </div>
+                </div>
+                <span class="shrink-0 text-[10px] font-mono text-zinc-400">$4.95</span>
+              </button>
+              <!-- Item 10 -->
+              <button onclick="placeOrder('Blueberry Cream Scone')" class="menu-item-btn w-full p-2 rounded-xl bg-[#F8F8F7] hover:bg-white border border-[#E5E5E3] hover:border-zinc-400 transition text-left flex items-center justify-between gap-2 shadow-subtle" data-item="Blueberry Cream Scone" data-category="Bakery">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-base shrink-0">🫐</span>
+                  <div class="truncate">
+                    <div class="font-medium text-xs text-zinc-900 truncate">Blueberry Cream Scone</div>
+                    <div class="text-[10px] text-zinc-400 truncate">Wild berries & clotted cream</div>
+                  </div>
+                </div>
+                <span class="shrink-0 text-[10px] font-mono text-zinc-400">$4.50</span>
+              </button>
+              <!-- Item 11 -->
+              <button onclick="placeOrder('Cardamom Cinnamon Bun')" class="menu-item-btn w-full p-2 rounded-xl bg-[#F8F8F7] hover:bg-white border border-[#E5E5E3] hover:border-zinc-400 transition text-left flex items-center justify-between gap-2 shadow-subtle" data-item="Cardamom Cinnamon Bun" data-category="Bakery">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-base shrink-0">🥮</span>
+                  <div class="truncate">
+                    <div class="font-medium text-xs text-zinc-900 truncate">Cardamom Cinnamon Bun</div>
+                    <div class="text-[10px] text-zinc-400 truncate">Swedish kanelbulle with sugar</div>
+                  </div>
+                </div>
+                <span class="shrink-0 text-[10px] font-mono text-zinc-400">$4.75</span>
+              </button>
+              <!-- Item 12 -->
+              <button onclick="placeOrder('Sourdough Avocado Toast')" class="menu-item-btn w-full p-2 rounded-xl bg-[#F8F8F7] hover:bg-white border border-[#E5E5E3] hover:border-zinc-400 transition text-left flex items-center justify-between gap-2 shadow-subtle" data-item="Sourdough Avocado Toast" data-category="Savory">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-base shrink-0">🥑</span>
+                  <div class="truncate">
+                    <div class="font-medium text-xs text-zinc-900 truncate">Sourdough Avocado Toast</div>
+                    <div class="text-[10px] text-zinc-400 truncate">Hass avocado & Aleppo pepper</div>
+                  </div>
+                </div>
+                <span class="shrink-0 text-[10px] font-mono text-zinc-400">$8.50</span>
+              </button>
+              <!-- Item 13 -->
+              <button onclick="placeOrder('Truffle Mushroom Melt')" class="menu-item-btn w-full p-2 rounded-xl bg-[#F8F8F7] hover:bg-white border border-[#E5E5E3] hover:border-zinc-400 transition text-left flex items-center justify-between gap-2 shadow-subtle" data-item="Truffle Mushroom Melt" data-category="Savory">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="text-base shrink-0">🥪</span>
+                  <div class="truncate">
+                    <div class="font-medium text-xs text-zinc-900 truncate">Truffle Mushroom Melt</div>
+                    <div class="text-[10px] text-zinc-400 truncate">Sautéed cremini & gruyère on rye</div>
+                  </div>
+                </div>
+                <span class="shrink-0 text-[10px] font-mono text-zinc-400">$9.25</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- ========================================== -->
+          <!-- TAB 2: LOUNGE CHAT & WHISPERS              -->
+          <!-- ========================================== -->
+          <div id="tabChatContent" class="hidden flex-1 min-h-0 flex-col overflow-hidden">
+            <div id="chatFeed" class="flex-1 min-h-0 overflow-y-auto pr-1 chat-scroll space-y-2 mb-2">
+              <!-- Populated via SSE stream -->
+            </div>
+
+            <form id="chatForm" onsubmit="handleSendChat(event)" class="shrink-0 flex items-center gap-1.5 pt-1 border-t border-[#E5E5E3]">
+              <input type="text" id="chatInput" placeholder="Whisper to café lounge..." required
+                     class="flex-1 bg-[#F8F8F7] text-zinc-900 placeholder-zinc-400 rounded-xl px-3 py-1.5 text-xs border border-[#E5E5E3] focus:outline-none focus:border-zinc-900 transition">
+              <button type="submit" class="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-xs font-medium transition shadow-subtle">
+                Send
+              </button>
+            </form>
+          </div>
+
+          <!-- ========================================== -->
+          <!-- TAB 3: ASK BARISTA (DIRECT TABLE LINK)     -->
+          <!-- ========================================== -->
+          <div id="tabBaristaContent" class="hidden flex-1 min-h-0 flex-col overflow-hidden">
+            <!-- Barista Counter Status Header -->
+            <div class="shrink-0 p-2.5 bg-gradient-to-r from-amber-50/90 via-orange-50/60 to-amber-50/90 rounded-2xl border border-amber-200/90 flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <span class="text-xl">👨‍🍳</span>
+                <div>
+                  <div class="font-bold text-xs text-zinc-900 flex items-center gap-1.5">
+                    <span>Barista Desk</span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#059669]"></span>
+                    <span class="text-[9px] font-mono text-[#059669]">Station 1 Active</span>
+                  </div>
+                  <div class="text-[10px] text-zinc-500 font-mono">
+                    Direct link for <span id="patronBaristaTableTag" class="font-semibold text-zinc-800">Table 2</span>
+                  </div>
+                </div>
+              </div>
+              <span class="text-[10px] font-mono text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-md font-semibold">Live</span>
+            </div>
+
+            <!-- Quick Prompt Pills -->
+            <div class="shrink-0 flex items-center gap-1 overflow-x-auto pb-1 mb-2 menu-scroll text-[10px] font-mono">
+              <button onclick="sendQuickPrompt('⏱️ How long on my order?')" class="shrink-0 px-2 py-1 rounded-lg bg-white hover:bg-zinc-100 border border-[#E5E5E3] text-zinc-700 transition">
+                ⏱️ How long?
+              </button>
+              <button onclick="sendQuickPrompt('🥛 Can I switch to oat milk?')" class="shrink-0 px-2 py-1 rounded-lg bg-white hover:bg-zinc-100 border border-[#E5E5E3] text-zinc-700 transition">
+                🥛 Oat milk?
+              </button>
+              <button onclick="sendQuickPrompt('🧊 Extra ice please!')" class="shrink-0 px-2 py-1 rounded-lg bg-white hover:bg-zinc-100 border border-[#E5E5E3] text-zinc-700 transition">
+                🧊 Extra ice
+              </button>
+              <button onclick="sendQuickPrompt('💧 Cold water carafe please!')" class="shrink-0 px-2 py-1 rounded-lg bg-white hover:bg-zinc-100 border border-[#E5E5E3] text-zinc-700 transition">
+                💧 Cold water
+              </button>
+              <button onclick="sendQuickPrompt('📶 What is the Wi-Fi password?')" class="shrink-0 px-2 py-1 rounded-lg bg-white hover:bg-zinc-100 border border-[#E5E5E3] text-zinc-700 transition">
+                📶 Wi-Fi
+              </button>
+            </div>
+
+            <!-- Scrollable Barista Messages Feed -->
+            <div id="patronBaristaChatFeed" class="flex-1 min-h-0 overflow-y-auto pr-1 chat-scroll space-y-2 mb-2">
+              <!-- Populated from barista_messages -->
+            </div>
+
+            <!-- Customer -> Barista Chat Input -->
+            <form id="patronBaristaChatForm" onsubmit="handleSendPatronBaristaChat(event)" class="shrink-0 flex items-center gap-1.5 pt-1 border-t border-[#E5E5E3]">
+              <input type="text" id="patronBaristaChatInput" placeholder="Message the barista counter..." required
+                     class="flex-1 bg-[#F8F8F7] text-zinc-900 placeholder-zinc-400 rounded-xl px-3 py-1.5 text-xs border border-[#E5E5E3] focus:outline-none focus:border-zinc-900 transition">
+              <button type="submit" class="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-xs font-medium transition shadow-subtle flex items-center gap-1">
+                <span>Send</span>
+              </button>
+            </form>
+          </div>
+
+        </div>
+
+        <!-- ============================================================== -->
+        <!-- PINNED BOTTOM BENTO: ORDER JOURNEY & ROOM VIBE (shrink-0)       -->
+        <!-- ============================================================== -->
+        <div id="bottomJourneyCard" class="shrink-0 flex flex-col gap-2 pt-3 border-t border-[#E5E5E3] mt-2">
+          <div class="bg-[#F8F8F7] p-2.5 rounded-2xl border border-[#E5E5E3]">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[10px] font-mono uppercase tracking-wider text-zinc-400 font-semibold">Order Journey</span>
+              <span id="activeOrderStatusText" class="text-[10px] font-mono text-zinc-600 bg-white px-2 py-0.5 rounded-full border border-[#E5E5E3]">Idle</span>
+            </div>
+
+            <!-- 4-Stage Stepper -->
+            <div class="grid grid-cols-4 gap-1 text-center text-[10px] font-mono mb-1.5">
+              <div id="stepQueued" class="text-zinc-400 flex flex-col items-center gap-0.5">
+                <div class="w-4 h-4 rounded-full bg-white border border-[#E5E5E3] flex items-center justify-center text-[9px]">1</div>
+                <span>Queued</span>
+              </div>
+              <div id="stepBrewing" class="text-zinc-400 flex flex-col items-center gap-0.5">
+                <div class="w-4 h-4 rounded-full bg-white border border-[#E5E5E3] flex items-center justify-center text-[9px]">2</div>
+                <span>Brewing</span>
+              </div>
+              <div id="stepDelivering" class="text-zinc-400 flex flex-col items-center gap-0.5">
+                <div class="w-4 h-4 rounded-full bg-white border border-[#E5E5E3] flex items-center justify-center text-[9px]">3</div>
+                <span>Delivering</span>
+              </div>
+              <div id="stepAtTable" class="text-zinc-400 flex flex-col items-center gap-0.5">
+                <div class="w-4 h-4 rounded-full bg-white border border-[#E5E5E3] flex items-center justify-center text-[9px]">4</div>
+                <span>At Table</span>
+              </div>
+            </div>
+
+            <div class="w-full bg-[#E5E5E3] h-1 rounded-full overflow-hidden">
+              <div id="progressBar" class="bg-zinc-900 h-full w-0 transition-all duration-700 ease-out"></div>
+            </div>
+
+            <div class="mt-2 pt-1.5 border-t border-[#E5E5E3]/60 flex items-start gap-1.5">
+              <span class="text-xs">☕</span>
+              <p id="baristaNoteText" class="text-[10px] text-zinc-600 italic leading-snug line-clamp-2">"Fresh single-origin espresso at your service."</p>
+            </div>
+          </div>
+
+          <div class="bg-[#F8F8F7] px-3 py-1.5 rounded-xl border border-[#E5E5E3] flex items-center gap-2">
+            <div class="w-2 h-2 rounded-full bg-[#059669] shrink-0"></div>
+            <p id="roomVibeText" class="text-[10px] text-zinc-700 truncate leading-tight">
+              Authentic afternoon hum • 3 seated tables deep in creative flow & tech chats 🍵💻
+            </p>
+          </div>
+        </div>
+
+      </aside>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- 2. BARISTA ADMIN CONTROL DASHBOARD (FULL-WIDTH)                 -->
+    <!-- ============================================================== -->
+    <div id="adminViewContainer" class="hidden w-full h-full flex-col bg-[#F8F8F7] overflow-hidden select-none">
+
+      <!-- TOP KPI STRIP (shrink-0) -->
+      <div class="shrink-0 px-6 py-3 bg-white border-b border-[#E5E5E3] grid grid-cols-2 sm:grid-cols-4 gap-3 shadow-subtle">
+        <!-- KPI 1: Live Active Orders -->
+        <div class="p-3 bg-[#FAF9F6] rounded-2xl border border-[#E5E5E3] flex items-center justify-between">
+          <div>
+            <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-400 font-semibold">Active Orders</div>
+            <div class="flex items-baseline gap-1.5 mt-0.5">
+              <span id="kpiActiveOrdersCount" class="text-xl font-bold text-zinc-900">3</span>
+              <span id="kpiActiveBreakdown" class="text-[10px] font-mono text-zinc-500">1Q • 1B • 1D</span>
+            </div>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-lg">
+            ⚡
+          </div>
+        </div>
+
+        <!-- KPI 2: Average Prep Time -->
+        <div class="p-3 bg-[#FAF9F6] rounded-2xl border border-[#E5E5E3] flex items-center justify-between">
+          <div>
+            <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-400 font-semibold">Avg Prep Pace</div>
+            <div class="flex items-baseline gap-1.5 mt-0.5">
+              <span id="kpiAvgPrepTime" class="text-xl font-bold text-zinc-900">43s</span>
+              <span id="kpiEspressoWait" class="text-[10px] font-mono text-[#059669]">Espresso 0s queue</span>
+            </div>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-lg">
+            ⏱️
+          </div>
+        </div>
+
+        <!-- KPI 3: Occupied Tables -->
+        <div class="p-3 bg-[#FAF9F6] rounded-2xl border border-[#E5E5E3] flex items-center justify-between">
+          <div>
+            <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-400 font-semibold">Floor Occupancy</div>
+            <div class="flex items-baseline gap-1.5 mt-0.5">
+              <span id="kpiOccupancy" class="text-xl font-bold text-zinc-900">3 / 6</span>
+              <span class="text-[10px] font-mono text-zinc-500">Tables Seated</span>
+            </div>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200/80 flex items-center justify-center text-lg">
+            👥
+          </div>
+        </div>
+
+        <!-- KPI 4: Auto-Progression Simulation Toggle -->
+        <div class="p-3 bg-[#FAF9F6] rounded-2xl border border-[#E5E5E3] flex items-center justify-between">
+          <div class="min-w-0">
+            <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-400 font-semibold">Auto-Progression</div>
+            <div class="mt-1 flex items-center gap-1.5">
+              <span id="autoSimBadge" class="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                Auto-Sim: Active
+              </span>
+            </div>
+          </div>
+          <button id="autoSimToggleBtn" onclick="toggleAutoSim()" class="px-2.5 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-white text-[10px] font-mono rounded-xl transition shadow-subtle shrink-0">
+            Toggle
+          </button>
+        </div>
+      </div>
+
+      <!-- MAIN OPERATIONAL WORKSPACE (flex-1 min-h-0) -->
+      <div class="flex-1 min-h-0 flex flex-col lg:flex-row p-4 sm:p-5 gap-4 overflow-hidden">
+
+        <!-- LEFT COLUMN (55% width): LIVE ORDER QUEUE & TRACKING -->
+        <div class="lg:w-[55%] w-full h-full flex flex-col bg-white rounded-3xl border border-[#E5E5E3] shadow-subtle overflow-hidden p-4">
+          <div class="shrink-0 flex items-center justify-between pb-3 border-b border-[#F0F0EE] mb-3">
+            <div class="flex items-center gap-2">
+              <span class="text-base">📋</span>
+              <h2 class="font-bold text-sm text-zinc-900">Live Order Queue & Progression Pipeline</h2>
+            </div>
+            <div class="flex items-center gap-1.5 text-[10px] font-mono text-zinc-500">
+              <span class="w-2 h-2 rounded-full bg-[#059669]"></span>
+              <span>Station 1 • Double Portafilter</span>
+            </div>
+          </div>
+
+          <!-- Scrollable Lanes Container -->
+          <div id="adminOrdersQueueList" class="flex-1 min-h-0 overflow-y-auto pr-1 menu-scroll space-y-3">
+            <!-- Rendered dynamically: QUEUED -> BREWING -> DELIVERING -> AT_TABLE -->
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN (45% width): LIVE CUSTOMER CHAT & TABLE MONITOR -->
+        <div class="lg:w-[45%] w-full h-full flex flex-col gap-3 overflow-hidden">
+
+          <!-- MINI 2D FLOOR RADAR / TABLE MAP -->
+          <div class="shrink-0 bg-white rounded-3xl border border-[#E5E5E3] p-3 shadow-subtle">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs">🗺️</span>
+                <span class="text-[11px] font-mono font-bold uppercase text-zinc-700">Floor Radar & Table Monitor</span>
+              </div>
+              <span class="text-[9px] font-mono text-zinc-400">Click table to filter chat</span>
+            </div>
+            <!-- 6 Tables Mini Grid -->
+            <div id="adminTableRadarGrid" class="grid grid-cols-3 sm:grid-cols-6 gap-2">
+              <!-- Dynamically populated T1–T6 with occupancy status and items -->
+            </div>
+          </div>
+
+          <!-- REAL-TIME BARISTA DESK CHAT & GEMINI SUGGESTED REPLY -->
+          <div class="flex-1 min-h-0 flex flex-col bg-white rounded-3xl border border-[#E5E5E3] p-4 shadow-subtle overflow-hidden">
+            <!-- Barista Desk Header & Table Filter Strip -->
+            <div class="shrink-0 flex items-center justify-between pb-2 border-b border-[#F0F0EE] mb-2">
+              <div class="flex items-center gap-2">
+                <span class="text-sm">💬</span>
+                <h3 class="font-bold text-xs text-zinc-900">Barista Desk Chat</h3>
+              </div>
+              <!-- Table Filter Pills -->
+              <div id="adminChatTableFilters" class="flex items-center gap-1 text-[10px] font-mono overflow-x-auto menu-scroll">
+                <button onclick="filterAdminChat('all', this)" class="admin-chat-pill px-2 py-0.5 rounded-full bg-zinc-900 text-white font-semibold transition">All</button>
+                <button onclick="filterAdminChat(1, this)" class="admin-chat-pill px-2 py-0.5 rounded-full bg-[#F4F4F3] border border-[#E5E5E3] text-zinc-600 transition">T1</button>
+                <button onclick="filterAdminChat(2, this)" class="admin-chat-pill px-2 py-0.5 rounded-full bg-[#F4F4F3] border border-[#E5E5E3] text-zinc-600 transition">T2</button>
+                <button onclick="filterAdminChat(3, this)" class="admin-chat-pill px-2 py-0.5 rounded-full bg-[#F4F4F3] border border-[#E5E5E3] text-zinc-600 transition">T3</button>
+                <button onclick="filterAdminChat(4, this)" class="admin-chat-pill px-2 py-0.5 rounded-full bg-[#F4F4F3] border border-[#E5E5E3] text-zinc-600 transition">T4</button>
+                <button onclick="filterAdminChat(5, this)" class="admin-chat-pill px-2 py-0.5 rounded-full bg-[#F4F4F3] border border-[#E5E5E3] text-zinc-600 transition">T5</button>
+                <button onclick="filterAdminChat(6, this)" class="admin-chat-pill px-2 py-0.5 rounded-full bg-[#F4F4F3] border border-[#E5E5E3] text-zinc-600 transition">T6</button>
+              </div>
+            </div>
+
+            <!-- 1-TAP GEMINI SUGGESTED REPLY BANNER -->
+            <div id="geminiSuggestedReplyCard" class="shrink-0 hidden mb-2 p-2.5 bg-gradient-to-r from-amber-50/90 via-orange-50/60 to-amber-50/90 rounded-2xl border border-amber-200/90 shadow-subtle">
+              <div class="flex items-center justify-between text-[#D97706] font-mono text-[10px] font-bold mb-1">
+                <span class="flex items-center gap-1">✨ Gemini Suggested Barista Reply</span>
+                <span id="suggestedTargetTableBadge" class="bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded">Table 2</span>
+              </div>
+              <p id="geminiSuggestedReplyText" class="text-xs text-zinc-800 italic leading-snug mb-2 font-medium">
+                "Brewing your Flat White right now, Rohan! Microfoam will be poured in ~30s! ☕⚡"
+              </p>
+              <div class="flex items-center gap-1.5">
+                <button onclick="sendGeminiSuggestedReply()" class="flex-1 py-1 px-2.5 bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg text-[11px] font-mono font-medium transition shadow-subtle flex items-center justify-center gap-1">
+                  <span>⚡ Send 1-Tap Reply</span>
+                </button>
+                <button onclick="editGeminiSuggestedReply()" class="py-1 px-2 bg-white hover:bg-zinc-100 border border-[#E5E5E3] text-zinc-700 rounded-lg text-[11px] font-mono transition">
+                  ✏️ Edit
+                </button>
+              </div>
+            </div>
+
+            <!-- Barista Desk Message Feed -->
+            <div id="adminBaristaChatFeed" class="flex-1 min-h-0 overflow-y-auto pr-1 chat-scroll space-y-2 mb-2">
+              <!-- Populated from barista_messages -->
+            </div>
+
+            <!-- Barista Composer Form -->
+            <form id="adminBaristaChatForm" onsubmit="handleSendAdminBaristaChat(event)" class="shrink-0 flex items-center gap-1.5 pt-2 border-t border-[#F0F0EE]">
+              <select id="adminTargetTableSelect" class="bg-[#F8F8F7] text-zinc-800 text-[11px] font-mono rounded-xl px-2 py-1.5 border border-[#E5E5E3] focus:outline-none focus:border-zinc-900 transition">
+                <option value="0">All Tables</option>
+                <option value="1">T1</option>
+                <option value="2" selected>T2</option>
+                <option value="3">T3</option>
+                <option value="4">T4</option>
+                <option value="5">T5</option>
+                <option value="6">T6</option>
+              </select>
+              <input type="text" id="adminBaristaChatInput" placeholder="Reply to table as Barista..." required
+                     class="flex-1 bg-[#F8F8F7] text-zinc-900 placeholder-zinc-400 rounded-xl px-3 py-1.5 text-xs border border-[#E5E5E3] focus:outline-none focus:border-zinc-900 transition">
+              <button type="submit" class="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-xs font-medium transition shadow-subtle shrink-0">
+                Send
+              </button>
+            </form>
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- MODALS: QR JOIN & QUICK CHECK-IN                               -->
+    <!-- ============================================================== -->
+    <!-- QR JOIN MODAL -->
+    <div id="qrModal" class="hidden absolute inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-white rounded-3xl border border-[#E5E5E3] shadow-popover p-6 w-full max-w-sm flex flex-col items-center text-center">
+        <div class="w-full flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="text-lg">📲</span>
+            <h3 class="font-bold text-sm text-zinc-900">Join Live on Your Phone</h3>
+          </div>
+          <button onclick="closeQRModal()" class="text-zinc-400 hover:text-zinc-600 text-xs p-1">✕</button>
+        </div>
+
+        <p class="text-[11px] text-zinc-600 leading-snug mb-3">
+          Scan with your phone's camera to enter BeanBuddy, seat yourself, and order in real time!
+        </p>
+
+        <!-- Scannable QR Code Image -->
+        <div class="p-3 bg-white rounded-2xl border-2 border-[#E5E5E3] shadow-subtle mb-3 flex items-center justify-center">
+          <img id="qrImage"
+               src=""
+               alt="Scannable QR Code for BeanBuddy Café"
+               class="w-52 h-52 object-contain rounded-lg">
+        </div>
+
+        <!-- Direct URL Pill & Copy Button -->
+        <div class="w-full bg-[#F8F8F7] p-2 rounded-xl border border-[#E5E5E3] flex items-center justify-between gap-2 mb-3">
+          <span id="qrUrlDisplay" class="text-[10px] font-mono text-zinc-700 truncate text-left">
+            http://localhost:8080
+          </span>
+          <button id="copyUrlBtn" onclick="copyLiveUrl()" class="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg text-[10px] font-mono font-medium transition shadow-subtle shrink-0">
+            Copy
+          </button>
+        </div>
+
+        <button onclick="closeQRModal()" class="w-full py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 rounded-xl text-xs font-medium transition">
+          Done
+        </button>
+      </div>
+    </div>
+
+    <!-- Quick Check-In Seat Modal -->
+    <div id="checkInModal" class="hidden absolute inset-0 z-50 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-white rounded-3xl border border-[#E5E5E3] shadow-popover p-5 w-full max-w-sm">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="text-lg">🚪</span>
+            <h3 class="font-bold text-sm text-zinc-900">Seat a New Guest</h3>
+          </div>
+          <button onclick="closeSeatModal()" class="text-zinc-400 hover:text-zinc-600 text-xs p-1">✕</button>
+        </div>
+
+        <!-- Pre-filled Table Badge when opened from empty table click -->
+        <div id="targetTablePill" class="hidden text-[11px] font-mono text-[#059669] bg-[#D1FAE5] border border-emerald-300 rounded-xl px-2.5 py-1 mb-2.5 flex items-center justify-between">
+          <span>Target: <strong id="targetTableNumText">Table 1</strong></span>
+          <span class="text-[9px] uppercase tracking-wide">Reserved spot</span>
+        </div>
+
+        <form id="checkInForm" onsubmit="handleCheckIn(event)" class="space-y-3">
+          <div>
+            <label class="block text-[11px] font-mono text-zinc-500 uppercase tracking-wider mb-1">Guest Name</label>
+            <input type="text" id="custName" required placeholder="e.g. Kai or Sophia"
+                   class="w-full bg-[#F8F8F7] text-zinc-900 placeholder-zinc-400 rounded-xl px-3 py-2 text-xs border border-[#E5E5E3] focus:outline-none focus:border-zinc-900 transition">
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-mono text-zinc-500 uppercase tracking-wider mb-1">Avatar Token</label>
+            <div class="grid grid-cols-5 gap-1.5">
+              <button type="button" onclick="selectAvatar('🧑💻', this)" class="avatar-opt h-9 rounded-xl bg-[#F8F8F7] hover:bg-zinc-100 text-lg border-2 border-zinc-900 transition flex items-center justify-center">🧑💻</button>
+              <button type="button" onclick="selectAvatar('👩🎨', this)" class="avatar-opt h-9 rounded-xl bg-[#F8F8F7] hover:bg-zinc-100 text-lg border-2 border-transparent transition flex items-center justify-center">👩🎨</button>
+              <button type="button" onclick="selectAvatar('🦊', this)" class="avatar-opt h-9 rounded-xl bg-[#F8F8F7] hover:bg-zinc-100 text-lg border-2 border-transparent transition flex items-center justify-center">🦊</button>
+              <button type="button" onclick="selectAvatar('🤖', this)" class="avatar-opt h-9 rounded-xl bg-[#F8F8F7] hover:bg-zinc-100 text-lg border-2 border-transparent transition flex items-center justify-center">🤖</button>
+              <button type="button" onclick="selectAvatar('🐼', this)" class="avatar-opt h-9 rounded-xl bg-[#F8F8F7] hover:bg-zinc-100 text-lg border-2 border-transparent transition flex items-center justify-center">🐼</button>
+            </div>
+            <input type="hidden" id="selectedAvatar" value="🧑💻">
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-mono text-zinc-500 uppercase tracking-wider mb-1">Mood / Focus</label>
+            <input type="text" id="custMood" required placeholder="e.g. Brainstorming ideas or Deep focus coding"
+                   class="w-full bg-[#F8F8F7] text-zinc-900 placeholder-zinc-400 rounded-xl px-3 py-2 text-xs border border-[#E5E5E3] focus:outline-none focus:border-zinc-900 transition">
+          </div>
+
+          <button type="submit" id="enterBtn"
+                  class="w-full py-2.5 px-4 bg-zinc-900 hover:bg-zinc-800 text-white font-medium text-xs rounded-xl shadow-subtle transition flex items-center justify-center gap-2">
+            <span id="enterBtnText">Seat Guest & Meet Mocha 🐾</span>
+          </button>
+        </form>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ============================================================== -->
+  <!-- JAVASCRIPT: LOGIC, CANCEL, RADAR & AUDIO                       -->
+  <!-- ============================================================== -->
+  <script>
+    // Audio Context & Voice Setup
+    let audioCtx = null;
+    let soundEnabled = true;
+
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+    }
+
+    function toggleAudio() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('soundIcon').textContent = soundEnabled ? '🔊' : '🔇';
+      if (!soundEnabled && window.speechSynthesis) {
+        window.speechSynthesis.cancel();
+      }
+    }
+
+    function playChime(freq = 587.33, duration = 0.25) {
+      if (!soundEnabled) return;
+      try {
+        initAudio();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function playChord(freqs = [587.33, 880], duration = 0.35) {
+      if (!soundEnabled) return;
+      freqs.forEach(f => playChime(f, duration));
+    }
+
+    function speakMocha(text) {
+      if (!soundEnabled || !window.speechSynthesis) return;
+      try {
+        window.speechSynthesis.cancel();
+        const clean = text.replace(/[\u{1F300}-\u{1F9FF}]/gu, '').trim();
+        const utter = new SpeechSynthesisUtterance(clean);
+        utter.rate = 1.05;
+        utter.pitch = 1.25;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+
+    // ==========================================
+    // APP STATE & CONSTANTS
+    // ==========================================
+    let currentAppMode = 'patron'; // 'patron' | 'admin'
+    let currentAdminChatFilter = 'all'; // 'all' | 1..6
+    let autoSimEnabled = true;
+    let activeAvatars = [];
+    let activeOrders = [];
+    let activeLoungeMessages = [];
+    let activeBaristaMessages = [];
+    let latestSuggestedBaristaReply = null;
+    let stationLoads = {};
+    let eventSource = null;
+    let selectedInspAvatar = null;
+    let selectedPatronId = null;
+    let selectedPatronTableId = null;
+    let pendingTargetTableId = null;
+    let latestAvgPrepSec = 43;
+    const previousOrderStatuses = new Map();
+
+    // ==========================================
+    // DUAL-MODE API / GITHUB PAGES STATIC DEMO ENGINE
+    // ==========================================
+    const URL_PARAMS = new URLSearchParams(window.location.search);
+    const API_BASE = (URL_PARAMS.get('api') || '').replace(/\/+$/, '');
+    let staticDemoMode = !API_BASE && (
+      window.location.hostname.endsWith('github.io') ||
+      window.location.protocol === 'file:' ||
+      URL_PARAMS.get('demo') === '1'
+    );
+    let staticDemoInterval = null;
+
+    const STATIC_MENU_META = {
+      "Honey Lavender Latte": { station: "espresso", prep: 45 },
+      "Vanilla Bean Flat White": { station: "espresso", prep: 40 },
+      "Cold Brew Tonic": { station: "espresso", prep: 30 },
+      "Caramel Cloud Macchiato": { station: "espresso", prep: 50 },
+      "Ceremonial Matcha Latte": { station: "cold_bar", prep: 45 },
+      "Hojicha Roasted Tea Latte": { station: "cold_bar", prep: 40 },
+      "Brown Sugar Boba": { station: "cold_bar", prep: 35 },
+      "Jasmine Lychee Iced Tea": { station: "cold_bar", prep: 25 },
+      "Warm Almond Croissant": { station: "kitchen", prep: 60 },
+      "Blueberry Cream Scone": { station: "kitchen", prep: 50 },
+      "Cardamom Cinnamon Bun": { station: "kitchen", prep: 55 },
+      "Sourdough Avocado Toast": { station: "kitchen", prep: 110 },
+      "Truffle Mushroom Melt": { station: "kitchen", prep: 120 }
+    };
+
+    function createInitialStaticStore() {
+      const pastTs = new Date(Date.now() - 60000).toISOString();
+      return {
+        autoSim: true,
+        nextAvatarId: 4,
+        nextOrderId: 4,
+        nextMsgId: 8,
+        avatars: [
+          {
+            id: 1,
+            name: "Rohan",
+            avatar_emoji: "🧑‍💻",
+            mood: "Preparing system design notes, need steady caffeine",
+            table_id: 2,
+            activity_icon: "💻",
+            chat_status: "Deep focus mode — open to quick tech chats",
+            speech_bubble: "Deep focus mode — open to quick tech chats 💻☕",
+            created_at: pastTs
+          },
+          {
+            id: 2,
+            name: "Ananya",
+            avatar_emoji: "👩‍🎨",
+            mood: "Quiet afternoon break with matcha",
+            table_id: 3,
+            activity_icon: "📖",
+            chat_status: "Loving the calm corner vibe",
+            speech_bubble: "Loving the calm corner vibe 🍵📖",
+            created_at: pastTs
+          },
+          {
+            id: 3,
+            name: "Kabir & Sneha",
+            avatar_emoji: "🤝",
+            mood: "Brainstorming a startup pitch over cortados",
+            table_id: 5,
+            activity_icon: "🤝",
+            chat_status: "Happy to bounce product ideas!",
+            speech_bubble: "Happy to bounce product ideas! 🚀☕",
+            created_at: pastTs
+          }
+        ],
+        orders: [
+          {
+            id: 1,
+            avatar_id: 1,
+            customer_name: "Rohan",
+            table_id: 2,
+            item_name: "Vanilla Bean Flat White",
+            status: "AT_TABLE",
+            station: "espresso",
+            prep_time_sec: 40,
+            barista_note: "Silky double ristretto with microfoam! ☕⚡",
+            created_at: pastTs
+          },
+          {
+            id: 2,
+            avatar_id: 2,
+            customer_name: "Ananya",
+            table_id: 3,
+            item_name: "Ceremonial Matcha Latte",
+            status: "AT_TABLE",
+            station: "cold_bar",
+            prep_time_sec: 45,
+            barista_note: "Whisked Uji matcha with microfoam! 🍵✨",
+            created_at: pastTs
+          },
+          {
+            id: 3,
+            avatar_id: 3,
+            customer_name: "Kabir & Sneha",
+            table_id: 5,
+            item_name: "Honey Lavender Latte",
+            status: "AT_TABLE",
+            station: "espresso",
+            prep_time_sec: 45,
+            barista_note: "Double espresso with lavender honey! ☕✨",
+            created_at: pastTs
+          }
+        ],
+        messages: [
+          { id: 1, sender_name: "Mocha (🐱)", sender_role: "ai", channel: "lounge", table_id: 0, message: "Purr! Welcome to BeanBuddy Café! Click any table or join live! 🐾", is_ai: true, created_at: pastTs },
+          { id: 2, sender_name: "Rohan", sender_role: "customer", channel: "lounge", table_id: 2, message: "Reviewing distributed consensus algorithms at Table 2. Flat white is keeping me sharp 💻☕", is_ai: false, created_at: pastTs },
+          { id: 3, sender_name: "Ananya", sender_role: "customer", channel: "lounge", table_id: 3, message: "The corner light at Table 3 is wonderful for sketching watercolor studies. Loving the matcha! 🍵📖", is_ai: false, created_at: pastTs },
+          { id: 4, sender_name: "Kabir & Sneha", sender_role: "customer", channel: "lounge", table_id: 5, message: "Refining our seed deck over at Table 5! If anyone wants to jam on AI agent UX, say hi! 🤝🚀", is_ai: false, created_at: pastTs },
+          { id: 5, sender_name: "Barista Alex", sender_role: "barista", channel: "barista", table_id: 0, target_table_id: null, message: "Good afternoon! Barista Desk is online. Let me know if you need milk adjustments or water! ☕✨", is_ai: false, created_at: pastTs },
+          { id: 6, sender_name: "Rohan", sender_role: "customer", channel: "barista", table_id: 2, target_table_id: null, message: "Hey Alex! Could I get a glass of cold water at Table 2 when you get a second?", is_ai: false, suggested_reply: "On it Rohan! Cold water carafe heading to Table 2 right now! 🧊✨", created_at: pastTs },
+          { id: 7, sender_name: "Barista Alex", sender_role: "barista", channel: "barista", table_id: 0, target_table_id: 2, message: "On it Rohan! Cold water carafe heading to Table 2 right now! 🧊✨", is_ai: false, created_at: pastTs }
+        ]
+      };
+    }
+
+    let staticStore = createInitialStaticStore();
+
+    function computeStaticStationLoads() {
+      const loads = {
+        espresso: { queue_count: 0, active_wait_sec: 0, active_items: [] },
+        cold_bar: { queue_count: 0, active_wait_sec: 0, active_items: [] },
+        kitchen: { queue_count: 0, active_wait_sec: 0, active_items: [] }
+      };
+      staticStore.orders.forEach(o => {
+        if (o.status === 'QUEUED' || o.status === 'BREWING') {
+          const st = loads[o.station] ? o.station : 'espresso';
+          loads[st].queue_count += 1;
+          loads[st].active_wait_sec += o.prep_time_sec || 45;
+          loads[st].active_items.push(o.item_name);
+        }
+      });
+      return loads;
+    }
+
+    function buildStaticFloorSnapshot() {
+      const nowMs = Date.now();
+      if (staticStore.autoSim) {
+        staticStore.orders.forEach(o => {
+          if (o.status === 'CANCELLED') return;
+          const elapsed = (nowMs - Date.parse(o.created_at)) / 1000;
+          const target = elapsed < 4 ? 'QUEUED' : elapsed < 9 ? 'BREWING' : elapsed < 15 ? 'DELIVERING' : 'AT_TABLE';
+          if (o.status !== target) {
+            o.status = target;
+            if (target === 'AT_TABLE') {
+              const av = staticStore.avatars.find(a => a.id === o.avatar_id);
+              if (av) av.speech_bubble = `Mmm, enjoying my ${o.item_name}! 😋✨`;
+            }
+          }
+        });
+      }
+
+      const loungeMsgs = staticStore.messages.filter(m => m.channel === 'lounge').slice(-15);
+      const baristaMsgs = staticStore.messages.filter(m => m.channel === 'barista').slice(-20);
+
+      let latestSuggested = null;
+      const repliedTables = new Set();
+      for (let i = baristaMsgs.length - 1; i >= 0; i--) {
+        const bm = baristaMsgs[i];
+        if (bm.sender_role === 'barista') {
+          if (bm.target_table_id === null || bm.target_table_id === undefined) break;
+          repliedTables.add(bm.target_table_id);
+        } else if (bm.sender_role === 'customer' && bm.suggested_reply) {
+          if (!repliedTables.has(bm.table_id)) {
+            latestSuggested = {
+              message_id: bm.id,
+              table_id: bm.table_id,
+              sender_name: bm.sender_name,
+              customer_message: bm.message,
+              suggested_reply: bm.suggested_reply
+            };
+          }
+          break;
+        }
+      }
+
+      const activeBrewing = staticStore.orders.filter(o => ['QUEUED', 'BREWING', 'DELIVERING'].includes(o.status));
+      const roomVibe = staticStore.avatars.length === 0
+        ? 'Quiet morning prep • Single-origin espresso aroma fills the spatial café ☕✨'
+        : activeBrewing.length > 0
+          ? `Active espresso rhythm • Crafting ${[...new Set(activeBrewing.slice(0, 3).map(o => o.item_name))].join(', ')} with lo-fi beats playing 🎶🔥`
+          : `Authentic afternoon hum • ${staticStore.avatars.length} seated tables deep in creative flow & tech chats 🍵💻`;
+
+      const avgPrep = Math.round(
+        staticStore.orders.reduce((acc, o) => acc + (o.prep_time_sec || 45), 0) / Math.max(staticStore.orders.length, 1)
+      );
+
+      return {
+        avatars: [...staticStore.avatars].sort((a, b) => a.table_id - b.table_id),
+        orders: [...staticStore.orders],
+        lounge_messages: loungeMsgs,
+        barista_messages: baristaMsgs,
+        suggested_barista_reply: latestSuggested,
+        auto_sim: staticStore.autoSim,
+        avg_prep_time_sec: avgPrep,
+        station_loads: computeStaticStationLoads(),
+        room_vibe: roomVibe,
+        active_orders_count: activeBrewing.length,
+        server_time: new Date().toISOString()
+      };
+    }
+
+    function handleStaticApiRequest(path, options = {}) {
+      const method = (options.method || 'GET').toUpperCase();
+      const body = options.body ? JSON.parse(options.body) : {};
+      const ok = (data) => Promise.resolve({ ok: true, status: 200, json: async () => data });
+
+      if (path === '/api/floor-state') return ok(buildStaticFloorSnapshot());
+
+      if (path === '/api/health') {
+        return ok({
+          status: 'healthy',
+          database: { type: 'in-browser-demo', connected: true, latency_ms: 0.4 },
+          table_counts: {
+            avatars: staticStore.avatars.length,
+            orders: staticStore.orders.length,
+            menu_items: 13,
+            messages: staticStore.messages.length
+          }
+        });
+      }
+
+      if (path === '/api/predict-wait') {
+        const loads = computeStaticStationLoads();
+        let bottleneck = null;
+        for (const [st, d] of Object.entries(loads)) {
+          if (d.active_wait_sec >= 90) { bottleneck = st; break; }
+        }
+        return ok({
+          predicted_item: bottleneck === 'espresso' ? 'Jasmine Lychee Iced Tea' : 'Honey Lavender Latte',
+          dynamic_wait_sec: bottleneck ? loads[bottleneck].active_wait_sec + 45 : 45,
+          fast_track_alternative: bottleneck === 'espresso' ? 'Cold Brew Tonic' : bottleneck === 'kitchen' ? 'Warm Almond Croissant' : null,
+          ops_insight: bottleneck ? `${bottleneck} queue elevated; fast-track pick ready.` : 'All stations running smoothly.',
+          station_loads: loads
+        });
+      }
+
+      if (path === '/api/config/auto-sim') {
+        if (method === 'POST') staticStore.autoSim = Boolean(body.enabled);
+        return ok({ auto_sim: staticStore.autoSim });
+      }
+
+      if (path === '/api/enter' && method === 'POST') {
+        const occupied = staticStore.avatars.map(a => a.table_id);
+        const available = [1, 2, 3, 4, 5, 6].filter(t => !occupied.includes(t));
+        const pool = available.length ? available : [1, 4, 6];
+        const chosenTable = (body.table_id && pool.includes(body.table_id)) ? body.table_id : pool[0];
+        const moodLower = (body.mood || '').toLowerCase();
+        const actIcon = /code|dev|tech|laptop|hack|system/.test(moodLower) ? '💻'
+          : /read|book|sketch|art|draw/.test(moodLower) ? '📖'
+          : /pitch|startup|collab|team|meet/.test(moodLower) ? '🤝' : '☕';
+        const greeting = `Purr! Welcome ${body.name}! Table ${chosenTable} is cozy and sunny! 🐾☕`;
+        const av = {
+          id: staticStore.nextAvatarId++,
+          name: body.name,
+          avatar_emoji: body.avatar_emoji || '🧑‍💻',
+          mood: body.mood || 'Relaxed',
+          table_id: chosenTable,
+          activity_icon: actIcon,
+          chat_status: 'Open to chat & coffee vibes',
+          speech_bubble: greeting,
+          created_at: new Date().toISOString()
+        };
+        staticStore.avatars.push(av);
+        return ok({ avatar: av, greeting, recommended_item: 'Honey Lavender Latte' });
+      }
+
+      if (path === '/api/order' && method === 'POST') {
+        const av = staticStore.avatars.find(a => a.id === body.avatar_id);
+        if (!av) return Promise.resolve({ ok: false, status: 404, json: async () => ({ detail: 'Avatar not found' }) });
+        const meta = STATIC_MENU_META[body.item_name] || { station: 'espresso', prep: 45 };
+        const note = `Handcrafting ${av.name}'s ${body.item_name} with artisanal care! ☕✨`;
+        const order = {
+          id: staticStore.nextOrderId++,
+          avatar_id: av.id,
+          customer_name: av.name,
+          table_id: av.table_id,
+          item_name: body.item_name,
+          status: 'QUEUED',
+          station: meta.station,
+          prep_time_sec: meta.prep,
+          barista_note: note,
+          created_at: new Date().toISOString()
+        };
+        staticStore.orders.push(order);
+        av.speech_bubble = `Ordered ${body.item_name}! 😋✨`;
+        return ok(order);
+      }
+
+      const statusMatch = path.match(/^\/api\/orders\/(\d+)\/status$/);
+      if (statusMatch && method === 'POST') {
+        const oid = parseInt(statusMatch[1]);
+        const order = staticStore.orders.find(o => o.id === oid);
+        if (order) {
+          order.status = (body.status || 'DELIVERING').toUpperCase();
+          if (body.barista_note) order.barista_note = body.barista_note;
+          const av = staticStore.avatars.find(a => a.id === order.avatar_id);
+          if (av && order.status === 'DELIVERING') av.speech_bubble = `Mocha is bringing my ${order.item_name}! 🐱☕`;
+          if (av && order.status === 'AT_TABLE') av.speech_bubble = `Mmm, enjoying my fresh ${order.item_name}! 😋✨`;
+        }
+        return ok(order || {});
+      }
+
+      if (path === '/api/chat' && method === 'POST') {
+        const channel = body.channel || 'lounge';
+        const role = body.sender_role || 'customer';
+        let suggested = null;
+        if (channel === 'barista' && role === 'customer') {
+          const ord = [...staticStore.orders].reverse().find(o => o.table_id === body.table_id);
+          suggested = ord
+            ? `Your ${ord.item_name} (${ord.status}) is right on track, ${body.sender_name}! ☕✨`
+            : `Station 1 is ready—what can I brew for Table ${body.table_id} today? ☕`;
+        }
+        const userMsg = {
+          id: staticStore.nextMsgId++,
+          sender_name: body.sender_name || 'Guest',
+          sender_role: role,
+          channel,
+          table_id: body.table_id ?? 0,
+          target_table_id: body.target_table_id ?? null,
+          message: body.message,
+          is_ai: false,
+          suggested_reply: suggested,
+          created_at: new Date().toISOString()
+        };
+        staticStore.messages.push(userMsg);
+
+        let mochaResp = null;
+        if (channel === 'lounge') {
+          mochaResp = {
+            id: staticStore.nextMsgId++,
+            sender_name: 'Mocha (🐱)',
+            sender_role: 'ai',
+            channel: 'lounge',
+            table_id: body.table_id ?? 0,
+            message: `Meow! Table ${body.table_id} has the coolest vibes today! 🐾✨`,
+            is_ai: true,
+            created_at: new Date().toISOString()
+          };
+          staticStore.messages.push(mochaResp);
+        }
+        return ok({ user_message: userMsg, suggested_barista_reply: suggested, mocha_response: mochaResp });
+      }
+
+      if (path === '/api/icebreaker' && method === 'POST') {
+        const target = staticStore.avatars.find(a => a.id === body.target_avatar_id) || { name: 'friend', table_id: 1, mood: '' };
+        const m = (target.mood || '').toLowerCase();
+        const text = /system|laptop|tech/.test(m)
+          ? `Hey ${target.name}! Saw you're deep in system design notes at Table ${target.table_id}—what patterns are you exploring?`
+          : /matcha|sketch|read/.test(m)
+            ? `Hi ${target.name}! That corner table has wonderful quiet light. How's the sketching and matcha session going?`
+            : `Hey ${target.name}! Loving the vibe at Table ${target.table_id}. How's that drink treating you today?`;
+        return ok({ icebreaker: text, target_name: target.name, target_table: target.table_id });
+      }
+
+      if (path === '/api/reset' && method === 'POST') {
+        staticStore = createInitialStaticStore();
+        return ok({ status: 'ok' });
+      }
+
+      return ok({});
+    }
+
+    async function apiFetch(path, options = {}) {
+      if (staticDemoMode) {
+        return handleStaticApiRequest(path, options);
+      }
+      try {
+        const res = await fetch(`${API_BASE}${path}`, options);
+        if (res.status === 404 && path === '/api/floor-state') {
+          staticDemoMode = true;
+          connectSSEStream();
+          pollDBHealth();
+          return handleStaticApiRequest(path, options);
+        }
+        return res;
+      } catch (err) {
+        if (!API_BASE && path === '/api/floor-state') {
+          staticDemoMode = true;
+          connectSSEStream();
+          pollDBHealth();
+          return handleStaticApiRequest(path, options);
+        }
+        throw err;
+      }
+    }
+
+    // 2D Spatial Geometry (Coordinate Space: 1000 x 700)
+    const V_WIDTH = 1000;
+    const V_HEIGHT = 700;
+
+    const TABLES = {
+      1: { id: 1, x: 230, y: 220, radius: 46, label: 'T1' },
+      2: { id: 2, x: 230, y: 490, radius: 46, label: 'T2' },
+      3: { id: 3, x: 460, y: 260, radius: 52, label: 'T3' },
+      4: { id: 4, x: 460, y: 510, radius: 52, label: 'T4' },
+      5: { id: 5, x: 740, y: 240, radius: 56, label: 'T5' },
+      6: { id: 6, x: 740, y: 500, radius: 56, label: 'T6' }
+    };
+
+    const ENTRANCE = { x: 80, y: 350 };
+    const COUNTER = { x: 500, y: 55, width: 380, height: 75 };
+    const ESPRESSO_STATION = { x: 750, y: 92 };
+    const BARISTA = { x: 750, y: 44 };
+
+    const mocha = {
+      x: 520,
+      y: 135,
+      targetX: 520,
+      targetY: 135,
+      carryingItem: null,
+      state: 'IDLE',
+      tailAngle: 0,
+      trotBob: 0
+    };
+
+    const localAvatarStates = new Map();
+    const steamParticles = [];
+    const burstParticles = [];
+
+    // ==========================================
+    // CANVAS RENDERING
+    // ==========================================
+    const canvas = document.getElementById('cafeCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const container = canvas.parentElement;
+      if (!container) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = container.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    function emitSteam(x, y, count = 1) {
+      for (let i = 0; i < count; i++) {
+        steamParticles.push({
+          x: x + (Math.random() - 0.5) * 12,
+          y: y,
+          vx: (Math.random() - 0.5) * 0.4,
+          vy: -0.6 - Math.random() * 0.8,
+          alpha: 0.6 + Math.random() * 0.3,
+          size: 3 + Math.random() * 3,
+          decay: 0.008 + Math.random() * 0.006
+        });
+      }
+    }
+
+    function spawnBurst(x, y, type = 'sparkle', count = 8) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1 + Math.random() * 2.5;
+        burstParticles.push({
+          x: x,
+          y: y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          alpha: 1,
+          decay: 0.02 + Math.random() * 0.02,
+          size: 10 + Math.random() * 8,
+          symbol: type === 'heart' ? '💖' : '✨'
+        });
+      }
+    }
+
+    function drawFloor() {
+      ctx.fillStyle = '#FAF9F6';
+      ctx.fillRect(0, 0, V_WIDTH, V_HEIGHT);
+
+      const plankHeight = 36;
+      const plankWidth = 140;
+      for (let y = 0; y < V_HEIGHT; y += plankHeight) {
+        const row = Math.floor(y / plankHeight);
+        const offsetX = (row % 2) * (plankWidth / 2);
+
+        for (let x = -plankWidth; x < V_WIDTH + plankWidth; x += plankWidth) {
+          const px = x + offsetX;
+          const shade = (row + Math.floor(px / plankWidth)) % 3;
+
+          ctx.fillStyle = shade === 0 ? '#FAF8F4' : shade === 1 ? '#F6F4EE' : '#F8F6F1';
+          ctx.fillRect(px, y, plankWidth - 1, plankHeight - 1);
+
+          ctx.strokeStyle = 'rgba(215, 210, 200, 0.35)';
+          ctx.beginPath();
+          ctx.moveTo(px, y);
+          ctx.lineTo(px + plankWidth, y);
+          ctx.stroke();
+        }
+      }
+
+      // Center Lounge Rug
+      const rugX = 360;
+      const rugY = 190;
+      const rugW = 200;
+      const rugH = 420;
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.03)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
+
+      ctx.fillStyle = '#ECEAE4';
+      ctx.beginPath();
+      ctx.roundRect(rugX, rugY, rugW, rugH, 16);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+
+      ctx.strokeStyle = '#DDD9D1';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawEntrance() {
+      ctx.save();
+      const doorX = ENTRANCE.x;
+      const doorY = ENTRANCE.y;
+
+      ctx.fillStyle = '#E8E3D9';
+      ctx.beginPath();
+      ctx.roundRect(doorX - 50, doorY - 30, 100, 56, 8);
+      ctx.fill();
+      ctx.strokeStyle = '#D7D0C3';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#8C8275';
+      ctx.font = '600 9px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('ENTRANCE', doorX, doorY - 4);
+
+      ctx.fillStyle = '#27272A';
+      ctx.fillRect(doorX - 60, doorY + 24, 120, 6);
+
+      drawMonstera(doorX - 60, doorY - 18);
+      drawMonstera(doorX - 60, 100);
+      drawMonstera(900, 600);
+      ctx.restore();
+    }
+
+    function drawMonstera(px, py) {
+      ctx.save();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(px, py, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#E5E5E3';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#059669';
+      ctx.beginPath();
+      ctx.ellipse(px - 8, py - 8, 8, 13, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#10B981';
+      ctx.beginPath();
+      ctx.ellipse(px + 8, py - 5, 8, 12, 0.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#047857';
+      ctx.beginPath();
+      ctx.ellipse(px, py + 9, 7, 11, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawEspressoCounter() {
+      ctx.save();
+      const isBrewing = activeOrders.some(o => o.status === 'BREWING');
+
+      const bx = BARISTA.x;
+      const by = BARISTA.y + (isBrewing ? Math.sin(Date.now() * 0.01) * 2 : 0);
+
+      ctx.fillStyle = '#18181B';
+      ctx.beginPath();
+      ctx.arc(bx, by + 10, 16, Math.PI, 0);
+      ctx.fill();
+
+      ctx.fillStyle = '#FDE68A';
+      ctx.beginPath();
+      ctx.arc(bx, by, 12, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.roundRect(bx - 12, by - 16, 24, 8, 3);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.beginPath();
+      ctx.roundRect(bx - 26, by - 26, 52, 12, 6);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 8px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('👨🍳 Barista', bx, by - 17);
+
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.05)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 4;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.roundRect(COUNTER.x, COUNTER.y, COUNTER.width, COUNTER.height, 12);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+
+      ctx.strokeStyle = '#E5E5E3';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      const emX = ESPRESSO_STATION.x;
+      const emY = ESPRESSO_STATION.y;
+
+      ctx.fillStyle = '#27272A';
+      ctx.beginPath();
+      ctx.roundRect(emX - 45, emY - 18, 90, 42, 6);
+      ctx.fill();
+
+      ctx.fillStyle = '#E4E4E7';
+      ctx.fillRect(emX - 38, emY - 14, 76, 10);
+
+      ctx.fillStyle = '#71717A';
+      ctx.fillRect(emX - 22, emY + 12, 14, 10);
+      ctx.fillRect(emX + 8, emY + 12, 14, 10);
+
+      // Pastry Glass Cloche
+      ctx.fillStyle = 'rgba(235, 245, 255, 0.6)';
+      ctx.beginPath();
+      ctx.arc(COUNTER.x + 60, COUNTER.y + 40, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.font = '14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🥐', COUNTER.x + 60, COUNTER.y + 45);
+
+      if (Math.random() < 0.3 || isBrewing) {
+        emitSteam(emX - 15, emY + 8, isBrewing ? 2 : 1);
+        emitSteam(emX + 15, emY + 8, isBrewing ? 2 : 1);
+      }
+
+      ctx.fillStyle = '#18181B';
+      ctx.font = '600 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('ESPRESSO BAR • STATION 1', COUNTER.x + 180, COUNTER.y - 12);
+
+      if (isBrewing) {
+        const glow = (Math.sin(Date.now() * 0.008) + 1) / 2;
+        ctx.fillStyle = `rgba(217, 119, 6, ${0.4 + glow * 0.5})`;
+        ctx.beginPath();
+        ctx.roundRect(emX - 55, emY - 32, 110, 16, 8);
+        ctx.fill();
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 9px "JetBrains Mono", monospace';
+        ctx.fillText('⚡ BREWING ORDER ⚡', emX, emY - 21);
+      }
+
+      ctx.restore();
+    }
+
+    function drawSteam() {
+      ctx.save();
+      for (let i = steamParticles.length - 1; i >= 0; i--) {
+        const p = steamParticles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.alpha -= p.decay;
+        p.size += 0.08;
+
+        if (p.alpha <= 0) {
+          steamParticles.splice(i, 1);
+          continue;
+        }
+
+        ctx.fillStyle = `rgba(200, 205, 210, ${p.alpha * 0.6})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawBurstParticles() {
+      ctx.save();
+      for (let i = burstParticles.length - 1; i >= 0; i--) {
+        const p = burstParticles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.alpha -= p.decay;
+
+        if (p.alpha <= 0) {
+          burstParticles.splice(i, 1);
+          continue;
+        }
+
+        ctx.font = `${Math.floor(p.size)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha})`;
+        ctx.fillText(p.symbol, p.x, p.y);
+      }
+      ctx.restore();
+    }
+
+    function drawTables() {
+      ctx.save();
+
+      const occupiedMap = new Map();
+      activeAvatars.forEach(av => occupiedMap.set(av.table_id, av));
+
+      const tableOrderMap = new Map();
+      activeOrders.forEach(o => {
+        if (o.status === 'AT_TABLE') {
+          tableOrderMap.set(o.table_id, o);
+        }
+      });
+
+      for (let id in TABLES) {
+        const t = TABLES[id];
+        const isOccupied = occupiedMap.has(t.id);
+        const orderAtTable = tableOrderMap.get(t.id);
+
+        // Ashwood Chairs
+        ctx.fillStyle = '#E5DFD5';
+        ctx.beginPath();
+        ctx.roundRect(t.x - t.radius - 20, t.y - 11, 14, 22, 6);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.roundRect(t.x + t.radius + 6, t.y - 11, 14, 22, 6);
+        ctx.fill();
+
+        // Table Shadow
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.04)';
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 3;
+
+        // Table Top Surface
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+
+        ctx.strokeStyle = '#E5E5E3';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // HIGH-VISIBILITY HIGHLIGHT RING IF THIS TABLE IS SELECTED (Way 2)
+        if (selectedPatronTableId === t.id) {
+          const pulse = (Math.sin(Date.now() * 0.008) + 1) / 2;
+          ctx.save();
+          ctx.strokeStyle = '#18181B';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, t.radius + 8 + pulse * 2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.strokeStyle = `rgba(5, 150, 105, ${0.4 + pulse * 0.3})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, t.radius + 13 + pulse * 3, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Pulsing Order Ready Ring
+        if (orderAtTable) {
+          const pulse = (Math.sin(Date.now() * 0.005) + 1) / 2;
+          ctx.strokeStyle = `rgba(5, 150, 105, ${0.25 + pulse * 0.35})`;
+          ctx.lineWidth = 2 + pulse * 2;
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, t.radius + 5 + pulse * 3, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Table Number Plaque
+        ctx.fillStyle = isOccupied ? '#18181B' : '#A1A1AA';
+        ctx.font = '700 11px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(t.label, t.x, t.y - 25);
+
+        // Occupancy Status Dot
+        ctx.fillStyle = isOccupied ? '#059669' : '#D4D4D8';
+        ctx.beginPath();
+        ctx.arc(t.x, t.y - 36, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Served Coffee / Pastry on Table
+        if (orderAtTable) {
+          ctx.font = '16px sans-serif';
+          let icon = '☕';
+          const name = orderAtTable.item_name.toLowerCase();
+          if (name.includes('matcha')) icon = '🍵';
+          else if (name.includes('croissant')) icon = '🥐';
+          else if (name.includes('boba') || name.includes('tea')) icon = '🧋';
+          else if (name.includes('toast') || name.includes('melt')) icon = '🥑';
+
+          ctx.fillText(icon, t.x + 16, t.y - 8);
+
+          if (Math.random() < 0.1) {
+            emitSteam(t.x + 18, t.y - 16, 1);
+          }
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawPatrons() {
+      ctx.save();
+
+      localAvatarStates.forEach(av => {
+        const dx = av.targetX - av.x;
+        const dy = av.targetY - av.y;
+        const dist = Math.hypot(dx, dy);
+
+        let walkBob = 0;
+        if (dist > 2) {
+          av.x += dx * 0.08;
+          av.y += dy * 0.08;
+          walkBob = Math.sin(Date.now() * 0.015) * 3;
+        }
+
+        const ax = av.x;
+        const ay = av.y + walkBob;
+
+        // Soft drop shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
+        ctx.beginPath();
+        ctx.ellipse(ax, ay + 14, 15, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Selected Patron Active Indicator
+        if (selectedPatronId === av.id) {
+          const pulse = (Math.sin(Date.now() * 0.009) + 1) / 2;
+          ctx.strokeStyle = '#18181B';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(ax, ay, 24 + pulse * 2, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Active indicator pill above avatar
+          ctx.fillStyle = '#18181B';
+          ctx.beginPath();
+          ctx.roundRect(ax - 22, ay - 32, 44, 14, 7);
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 8px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('ACTIVE', ax, ay - 22);
+        }
+
+        // Green "Open to Chat" Ring
+        ctx.strokeStyle = '#059669';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(ax, ay, 20, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Circular Patron Avatar Token
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(ax, ay, 18, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Emoji Character
+        ctx.font = '18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(av.emoji, ax, ay + 6);
+
+        // Visual Activity Badge
+        const actIcon = av.activityIcon || '☕';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(ax + 14, ay - 12, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#E5E5E3';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.font = '10px sans-serif';
+        ctx.fillText(actIcon, ax + 14, ay - 8);
+
+        // Name Tag
+        ctx.fillStyle = '#18181B';
+        ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(av.name, ax, ay + 32);
+
+        // Speech Bubble
+        if (av.speechBubble) {
+          drawSpeechBubble(ax, ay - 14, av.speechBubble);
+        }
+      });
+
+      ctx.restore();
+    }
+
+    function drawMochaTheCat() {
+      ctx.save();
+      const deliveringOrder = activeOrders.find(o => o.status === 'DELIVERING');
+
+      if (deliveringOrder && TABLES[deliveringOrder.table_id]) {
+        const destTable = TABLES[deliveringOrder.table_id];
+        mocha.targetX = destTable.x + 36;
+        mocha.targetY = destTable.y + 4;
+        mocha.carryingItem = deliveringOrder.item_name;
+        mocha.state = 'DELIVERING';
+        document.getElementById('mochaStatusText').textContent = `Delivering to T${deliveringOrder.table_id}`;
+      } else {
+        mocha.targetX = 520;
+        mocha.targetY = 135;
+        mocha.carryingItem = null;
+        mocha.state = 'IDLE';
+        document.getElementById('mochaStatusText').textContent = "Lounging";
+      }
+
+      const dx = mocha.targetX - mocha.x;
+      const dy = mocha.targetY - mocha.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > 2) {
+        mocha.x += dx * 0.08;
+        mocha.y += dy * 0.08;
+        mocha.trotBob = Math.sin(Date.now() * 0.02) * 3;
+      } else {
+        mocha.trotBob = Math.sin(Date.now() * 0.003) * 1.2;
+      }
+
+      mocha.tailAngle = Math.sin(Date.now() * (dist > 2 ? 0.02 : 0.004)) * 0.35;
+
+      const mx = mocha.x;
+      const my = mocha.y + mocha.trotBob;
+
+      // Shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
+      ctx.beginPath();
+      ctx.ellipse(mx, my + 13, 14, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Body
+      ctx.fillStyle = '#E07A2B';
+      ctx.beginPath();
+      ctx.roundRect(mx - 13, my - 7, 26, 20, 9);
+      ctx.fill();
+
+      // White chest
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.ellipse(mx, my + 3, 6, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Head
+      ctx.fillStyle = '#E07A2B';
+      ctx.beginPath();
+      ctx.arc(mx, my - 11, 12, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ears
+      ctx.fillStyle = '#C25E16';
+      ctx.beginPath();
+      ctx.moveTo(mx - 10, my - 16);
+      ctx.lineTo(mx - 5, my - 26);
+      ctx.lineTo(mx - 1, my - 18);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(mx + 1, my - 18);
+      ctx.lineTo(mx + 5, my - 26);
+      ctx.lineTo(mx + 10, my - 16);
+      ctx.closePath();
+      ctx.fill();
+
+      // Eyes
+      ctx.fillStyle = '#18181B';
+      ctx.beginPath();
+      ctx.arc(mx - 4, my - 11, 1.8, 0, Math.PI * 2);
+      ctx.arc(mx + 4, my - 11, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Nose & Whiskers
+      ctx.fillStyle = '#F87171';
+      ctx.beginPath();
+      ctx.arc(mx, my - 7, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#A1A1AA';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(mx - 5, my - 7);
+      ctx.lineTo(mx - 14, my - 9);
+      ctx.moveTo(mx + 5, my - 7);
+      ctx.lineTo(mx + 14, my - 9);
+      ctx.stroke();
+
+      // Collar
+      ctx.fillStyle = '#18181B';
+      ctx.fillRect(mx - 7, my - 2, 14, 2.5);
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.arc(mx, my, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tail
+      ctx.save();
+      ctx.translate(mx - 9, my + 5);
+      ctx.rotate(mocha.tailAngle);
+      ctx.strokeStyle = '#C25E16';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(-12, -5, -15, -12);
+      ctx.stroke();
+      ctx.restore();
+
+      // Floating Tray
+      if (mocha.carryingItem) {
+        ctx.save();
+        const trayY = my - 34 + Math.sin(Date.now() * 0.01) * 2.5;
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.ellipse(mx, trayY + 3, 16, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#E5E5E3';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        let icon = '☕';
+        const name = mocha.carryingItem.toLowerCase();
+        if (name.includes('matcha')) icon = '🍵';
+        else if (name.includes('croissant')) icon = '🥐';
+        else if (name.includes('boba') || name.includes('tea')) icon = '🧋';
+
+        ctx.font = '18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(icon, mx, trayY);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    function drawSpeechBubble(x, y, text) {
+      if (!text) return;
+      ctx.save();
+
+      ctx.font = '500 11px "Plus Jakarta Sans", sans-serif';
+      const words = text.split(' ');
+      const maxLineWidth = 140;
+      const lines = [];
+      let currentLine = words[0] || '';
+
+      for (let i = 1; i < words.length; i++) {
+        const testLine = currentLine + ' ' + words[i];
+        if (ctx.measureText(testLine).width > maxLineWidth) {
+          lines.push(currentLine);
+          currentLine = words[i];
+        } else {
+          currentLine = testLine;
+        }
+      }
+      lines.push(currentLine);
+
+      const lineHeight = 14;
+      const padding = 8;
+      let maxW = 0;
+      lines.forEach(l => {
+        const w = ctx.measureText(l).width;
+        if (w > maxW) maxW = w;
+      });
+
+      const bubbleWidth = maxW + padding * 2;
+      const bubbleHeight = lines.length * lineHeight + padding * 1.4;
+      const bubbleX = x - bubbleWidth / 2;
+      const bubbleY = y - bubbleHeight - 16;
+      const bob = Math.sin(Date.now() * 0.003) * 2;
+
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.06)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 2;
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      ctx.beginPath();
+      ctx.roundRect(bubbleX, bubbleY + bob, bubbleWidth, bubbleHeight, 8);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+
+      ctx.strokeStyle = '#E5E5E3';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      ctx.beginPath();
+      ctx.moveTo(x - 5, bubbleY + bubbleHeight + bob);
+      ctx.lineTo(x, bubbleY + bubbleHeight + bob + 6);
+      ctx.lineTo(x + 5, bubbleY + bubbleHeight + bob);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(x - 5, bubbleY + bubbleHeight + bob - 0.5);
+      ctx.lineTo(x, bubbleY + bubbleHeight + bob + 6);
+      ctx.lineTo(x + 5, bubbleY + bubbleHeight + bob - 0.5);
+      ctx.stroke();
+
+      ctx.fillStyle = '#18181B';
+      ctx.textAlign = 'center';
+      lines.forEach((line, idx) => {
+        ctx.fillText(line, x, bubbleY + bob + 13 + (idx * lineHeight));
+      });
+
+      ctx.restore();
+    }
+
+    function render2DLoop() {
+      if (currentAppMode === 'patron') {
+        ctx.clearRect(0, 0, V_WIDTH, V_HEIGHT);
+
+        ctx.save();
+        const rect = canvas.getBoundingClientRect();
+        const scale = Math.min(rect.width / V_WIDTH, rect.height / V_HEIGHT);
+        const offsetX = (rect.width - V_WIDTH * scale) / 2;
+        const offsetY = (rect.height - V_HEIGHT * scale) / 2;
+
+        ctx.translate(offsetX, offsetY);
+        ctx.scale(scale, scale);
+
+        drawFloor();
+        drawEntrance();
+        drawTables();
+        drawEspressoCounter();
+        drawSteam();
+        drawMochaTheCat();
+        drawPatrons();
+        drawBurstParticles();
+
+        ctx.restore();
+      }
+      requestAnimationFrame(render2DLoop);
+    }
+
+    // ==========================================
+    // WAY 2: CANVAS CLICK TO SELECT PATRON OR SEAT EMPTY TABLE
+    // ==========================================
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const scale = Math.min(rect.width / V_WIDTH, rect.height / V_HEIGHT);
+      const offsetX = (rect.width - V_WIDTH * scale) / 2;
+      const offsetY = (rect.height - V_HEIGHT * scale) / 2;
+
+      const clickX = (e.clientX - rect.left - offsetX) / scale;
+      const clickY = (e.clientY - rect.top - offsetY) / scale;
+
+      // 1. Check if clicked directly on an avatar token
+      let clickedAvatar = null;
+      localAvatarStates.forEach(av => {
+        const dist = Math.hypot(clickX - av.x, clickY - av.y);
+        if (dist < 34) {
+          clickedAvatar = av;
+        }
+      });
+
+      // 2. Check if clicked on one of the 6 tables
+      let clickedTable = null;
+      for (let id in TABLES) {
+        const t = TABLES[id];
+        if (Math.hypot(clickX - t.x, clickY - t.y) < t.radius + 6) {
+          clickedTable = t;
+          break;
+        }
+      }
+
+      // Case A: Clicked on a patron token
+      if (clickedAvatar) {
+        selectPatronById(clickedAvatar.id);
+        openIcebreakerPopover(clickedAvatar, e.clientX, e.clientY);
+        return;
+      }
+
+      // Case B: Clicked on a table
+      if (clickedTable) {
+        const seatedPatron = activeAvatars.find(a => a.table_id === clickedTable.id);
+        if (seatedPatron) {
+          // Occupied Table: select patron & open popover
+          selectPatronById(seatedPatron.id);
+          const avState = localAvatarStates.get(seatedPatron.id) || {
+            ...seatedPatron,
+            emoji: seatedPatron.avatar_emoji,
+            tableId: seatedPatron.table_id
+          };
+          openIcebreakerPopover(avState, e.clientX, e.clientY);
+        } else {
+          // Empty Table: open the + Seat check-in drawer pre-filled with this table!
+          closeIcebreakerPopover();
+          openSeatModalForTable(clickedTable.id);
+          playChime(659.25, 0.15);
+        }
+        return;
+      }
+
+      // Case C: Clicked empty background
+      closeIcebreakerPopover();
+    });
+
+    async function openIcebreakerPopover(av, clientX, clientY) {
+      selectedInspAvatar = av;
+      const popover = document.getElementById('icebreakerPopover');
+      document.getElementById('popAvatarEmoji').textContent = av.emoji;
+      document.getElementById('popAvatarName').textContent = av.name;
+      document.getElementById('popActivityBadge').textContent = av.activityIcon || '☕';
+      document.getElementById('popAvatarTable').textContent = `Table ${av.tableId} • ${av.chatStatus || 'Open to chat'}`;
+      document.getElementById('popAvatarMood').textContent = `"${av.mood}"`;
+
+      const containerRect = canvas.parentElement.getBoundingClientRect();
+      let left = clientX - containerRect.left + 15;
+      let top = clientY - containerRect.top - 40;
+
+      if (left + 330 > containerRect.width) left = containerRect.width - 340;
+      if (top + 220 > containerRect.height) top = containerRect.height - 230;
+      if (left < 10) left = 10;
+      if (top < 10) top = 10;
+
+      popover.style.left = `${left}px`;
+      popover.style.top = `${top}px`;
+      popover.classList.remove('hidden');
+
+      playChime(523.25, 0.15);
+      fetchTailoredIcebreaker(av);
+    }
+
+    async function fetchTailoredIcebreaker(targetAv) {
+      const textEl = document.getElementById('popIcebreakerText');
+      textEl.textContent = "Crafting tailored icebreaker with Gemini...";
+
+      const myId = selectedPatronId;
+      const myPatron = activeAvatars.find(a => a.id === myId);
+
+      try {
+        const res = await apiFetch('/api/icebreaker', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            from_avatar_id: myId,
+            from_name: myPatron ? myPatron.name : "A guest",
+            from_mood: myPatron ? myPatron.mood : "Savoring artisanal espresso",
+            target_avatar_id: targetAv.id
+          })
+        });
+        const data = await res.json();
+        textEl.textContent = `"${data.icebreaker}"`;
+      } catch (e) {
+        textEl.textContent = `"Hey ${targetAv.name}! Loving the vibe at Table ${targetAv.tableId}—how's your coffee today?"`;
+      }
+    }
+
+    function refreshIcebreaker() {
+      if (selectedInspAvatar) {
+        fetchTailoredIcebreaker(selectedInspAvatar);
+      }
+    }
+
+    async function postIcebreakerToChat() {
+      const target = selectedInspAvatar;
+      if (!target) return;
+      const text = document.getElementById('popIcebreakerText').textContent.replace(/"/g, '');
+      const myId = selectedPatronId;
+      const myPatron = activeAvatars.find(a => a.id === myId) || { name: "Guest", table_id: 1 };
+
+      switchDockTab('chat');
+      closeIcebreakerPopover();
+      playChime(659.25, 0.2);
+
+      try {
+        const res = await apiFetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            channel: 'lounge',
+            sender_name: myPatron.name,
+            table_id: myPatron.table_id,
+            message: `@${target.name} (T${target.tableId}): ${text}`
+          })
+        });
+        const data = await res.json();
+        if (data.mocha_response) {
+          speakMocha(data.mocha_response.message);
+        }
+        fetchFloorState();
+      } catch (e) {
+        console.error("Post icebreaker error:", e);
+      }
+    }
+
+    function orderForSelectedPatron() {
+      if (!selectedInspAvatar) return;
+      selectPatronById(selectedInspAvatar.id);
+      switchDockTab('menu');
+      closeIcebreakerPopover();
+    }
+
+    function closeIcebreakerPopover() {
+      document.getElementById('icebreakerPopover').classList.add('hidden');
+      selectedInspAvatar = null;
+    }
+
+    // ==========================================
+    // QR MODAL & URL COPY
+    // ==========================================
+    function getActiveOriginUrl() {
+      const cleanPath = window.location.pathname.replace(/\/index\.html$/, '');
+      if (window.location.hostname.endsWith('github.io')) {
+        return `${window.location.origin}${cleanPath.endsWith('/') ? cleanPath : cleanPath + '/'}`;
+      }
+      return window.location.origin;
+    }
+
+    function openQRModal() {
+      const liveUrl = getActiveOriginUrl();
+      const qrImg = document.getElementById('qrImage');
+      const urlDisplay = document.getElementById('qrUrlDisplay');
+      if (qrImg) {
+        qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(liveUrl)}`;
+      }
+      if (urlDisplay) {
+        urlDisplay.textContent = liveUrl.replace(/^https?:\/\//, '');
+      }
+      document.getElementById('qrModal').classList.remove('hidden');
+      playChime(659.25, 0.15);
+    }
+
+    function closeQRModal() {
+      document.getElementById('qrModal').classList.add('hidden');
+    }
+
+    function copyLiveUrl() {
+      const url = getActiveOriginUrl();
+      navigator.clipboard.writeText(url).then(() => {
+        const btn = document.getElementById('copyUrlBtn');
+        btn.textContent = "Copied! ✓";
+        btn.classList.add('bg-emerald-600');
+        setTimeout(() => {
+          btn.textContent = "Copy";
+          btn.classList.remove('bg-emerald-600');
+        }, 2000);
+      });
+      playChime(880, 0.15);
+    }
+
+    // ==========================================
+    // APP MODE SWITCHER (PATRON vs. BARISTA ADMIN)
+    // ==========================================
+    function switchAppMode(mode) {
+      currentAppMode = mode;
+      const patronBtn = document.getElementById('modePatronBtn');
+      const adminBtn = document.getElementById('modeAdminBtn');
+      const patronView = document.getElementById('patronViewContainer');
+      const adminView = document.getElementById('adminViewContainer');
+
+      if (mode === 'admin') {
+        adminBtn.className = "px-2.5 py-1 text-[11px] font-mono font-semibold rounded-lg bg-zinc-900 text-white shadow-subtle flex items-center gap-1.5 transition";
+        patronBtn.className = "px-2.5 py-1 text-[11px] font-mono font-medium rounded-lg text-zinc-500 hover:text-zinc-900 flex items-center gap-1.5 transition";
+        patronView.classList.add('hidden');
+        patronView.classList.remove('flex');
+        adminView.classList.remove('hidden');
+        adminView.classList.add('flex');
+        renderBaristaAdminDashboard();
+        playChime(783.99, 0.18);
+      } else {
+        patronBtn.className = "px-2.5 py-1 text-[11px] font-mono font-semibold rounded-lg bg-white text-zinc-900 shadow-subtle border border-[#E5E5E3] flex items-center gap-1.5 transition";
+        adminBtn.className = "px-2.5 py-1 text-[11px] font-mono font-medium rounded-lg text-zinc-500 hover:text-zinc-900 flex items-center gap-1.5 transition";
+        adminView.classList.add('hidden');
+        adminView.classList.remove('flex');
+        patronView.classList.remove('hidden');
+        patronView.classList.add('flex');
+        resizeCanvas();
+        playChime(587.33, 0.18);
+      }
+    }
+
+    // ==========================================
+    // AUTO-SIMULATION TOGGLE
+    // ==========================================
+    async function toggleAutoSim() {
+      const target = !autoSimEnabled;
+      try {
+        const res = await apiFetch('/api/config/auto-sim', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: target })
+        });
+        const data = await res.json();
+        autoSimEnabled = data.auto_sim;
+        updateAutoSimUI();
+        playChime(659.25, 0.15);
+      } catch (e) {
+        console.error("Auto sim toggle error:", e);
+      }
+    }
+
+    function updateAutoSimUI() {
+      const badge = document.getElementById('autoSimBadge');
+      const btn = document.getElementById('autoSimToggleBtn');
+      if (autoSimEnabled) {
+        if (badge) {
+          badge.textContent = "Auto-Sim: Active";
+          badge.className = "text-[10px] font-mono font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full";
+        }
+        if (btn) {
+          btn.textContent = "Manual Ops Mode";
+          btn.className = "px-2.5 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-white text-[10px] font-mono rounded-xl transition shadow-subtle shrink-0";
+        }
+      } else {
+        if (badge) {
+          badge.textContent = "Manual Barista Control";
+          badge.className = "text-[10px] font-mono font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full";
+        }
+        if (btn) {
+          btn.textContent = "Enable Auto-Sim";
+          btn.className = "px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-mono rounded-xl transition shadow-subtle shrink-0";
+        }
+      }
+    }
+
+    // ==========================================
+    // REAL-TIME SSE STREAM LISTENER
+    // ==========================================
+    function connectSSEStream() {
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+      if (staticDemoInterval) {
+        clearInterval(staticDemoInterval);
+        staticDemoInterval = null;
+      }
+
+      const sseDot = document.getElementById('sseDot');
+      const sseLabel = document.getElementById('sseLabel');
+
+      if (staticDemoMode) {
+        if (sseDot) sseDot.className = "w-1.5 h-1.5 rounded-full bg-[#059669] shadow-[0_0_6px_#059669]";
+        if (sseLabel) sseLabel.textContent = "Demo Live";
+        handleFloorStateUpdate(buildStaticFloorSnapshot());
+        staticDemoInterval = setInterval(() => {
+          handleFloorStateUpdate(buildStaticFloorSnapshot());
+        }, 1000);
+        return;
+      }
+
+      eventSource = new EventSource(`${API_BASE}/api/stream`);
+
+      eventSource.onopen = () => {
+        sseDot.className = "w-1.5 h-1.5 rounded-full bg-[#059669] shadow-[0_0_6px_#059669]";
+        sseLabel.textContent = "SSE Live";
+      };
+
+      eventSource.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          handleFloorStateUpdate(data);
+        } catch (e) {
+          console.error("SSE parse error:", e);
+        }
+      };
+
+      eventSource.onerror = () => {
+        sseDot.className = "w-1.5 h-1.5 rounded-full bg-[#D97706]";
+        sseLabel.textContent = "Polling";
+        fetchFloorState();
+      };
+    }
+
+    // ==========================================
+    // STATE HYDRATION & NORMALIZATION
+    // ==========================================
+    function handleFloorStateUpdate(data) {
+      if (!data) return;
+
+      // Normalize whatever key main.py returns (data.avatars || data.patrons || [])
+      const rawAvatars = data.avatars || data.patrons || [];
+      activeAvatars = rawAvatars.map(p => ({
+        id: p.id,
+        name: p.name,
+        avatar_emoji: p.avatar_emoji || p.avatarEmoji || p.emoji || '☕',
+        mood: p.mood || 'Relaxed',
+        table_id: p.table_id || p.tableId || 1,
+        activity_icon: p.activity_icon || p.activityIcon || '☕',
+        chat_status: p.chat_status || p.chatStatus || 'Open to chat',
+        speech_bubble: p.speech_bubble || p.speechBubble || null,
+        created_at: p.created_at || p.createdAt || new Date().toISOString()
+      }));
+
+      activeOrders = data.orders || [];
+      activeLoungeMessages = data.lounge_messages || [];
+      activeBaristaMessages = data.barista_messages || [];
+      latestSuggestedBaristaReply = data.suggested_barista_reply || null;
+      stationLoads = data.station_loads || {};
+      if (typeof data.avg_prep_time_sec === 'number') {
+        latestAvgPrepSec = data.avg_prep_time_sec;
+      }
+      if (data.auto_sim !== undefined) {
+        autoSimEnabled = data.auto_sim;
+        updateAutoSimUI();
+      }
+
+      document.getElementById('canvasOccupancyText').textContent = `${activeAvatars.length} / 6 Tables Active`;
+      if (data.room_vibe) {
+        document.getElementById('roomVibeText').textContent = data.room_vibe;
+      }
+
+      // Update pending badge for Barista Admin
+      const pendingCount = activeOrders.filter(o => o.status !== 'AT_TABLE' && o.status !== 'CANCELLED').length;
+      const adminBadge = document.getElementById('adminPendingBadge');
+      if (pendingCount > 0) {
+        adminBadge.textContent = pendingCount;
+        adminBadge.classList.remove('hidden');
+      } else {
+        adminBadge.classList.add('hidden');
+      }
+
+      // Synchronize 2D avatar positions for Canvas immediately
+      const currentIds = new Set();
+      activeAvatars.forEach(av => {
+        currentIds.add(av.id);
+        const table = TABLES[av.table_id] || TABLES[1];
+        const targetX = table.x;
+        const targetY = table.y + 4;
+
+        if (!localAvatarStates.has(av.id)) {
+          // Seat immediately at assigned table on initial load for instant rendering
+          localAvatarStates.set(av.id, {
+            id: av.id,
+            x: targetX,
+            y: targetY,
+            targetX: targetX,
+            targetY: targetY,
+            name: av.name,
+            emoji: av.avatar_emoji,
+            tableId: av.table_id,
+            activityIcon: av.activity_icon || '☕',
+            chatStatus: av.chat_status || 'Open to chat',
+            speechBubble: av.speech_bubble,
+            mood: av.mood
+          });
+        } else {
+          const curr = localAvatarStates.get(av.id);
+          curr.targetX = targetX;
+          curr.targetY = targetY;
+          curr.speechBubble = av.speech_bubble;
+          curr.name = av.name;
+          curr.emoji = av.avatar_emoji;
+          curr.activityIcon = av.activity_icon || '☕';
+          curr.chatStatus = av.chat_status || 'Open to chat';
+          curr.mood = av.mood;
+        }
+      });
+
+      for (let id of localAvatarStates.keys()) {
+        if (!currentIds.has(id)) localAvatarStates.delete(id);
+      }
+
+      // Detect Order Status Transitions
+      activeOrders.forEach(order => {
+        const prev = previousOrderStatuses.get(order.id);
+        if (prev && prev !== order.status) {
+          if (order.status === 'DELIVERING') {
+            playChime(783.99, 0.3);
+            speakMocha(`Order up! Mocha is trotting to Table ${order.table_id} with the ${order.item_name}!`);
+          } else if (order.status === 'AT_TABLE') {
+            playChord([587.33, 880], 0.35);
+            speakMocha(`Delivered! Fresh ${order.item_name} at Table ${order.table_id}. Enjoy!`);
+          }
+        }
+        previousOrderStatuses.set(order.id, order.status);
+      });
+
+      // Rebuild Dropdown & Quick-Switch Pills (Ways 1 and 3)
+      renderPatronDropdownAndPills();
+
+      renderChatFeed();
+
+      if (currentAppMode === 'admin') {
+        renderBaristaAdminDashboard();
+      }
+    }
+
+    // ==========================================
+    // WAYS 1 & 3: PATRON SELECTION & PILLS
+    // ==========================================
+    function renderPatronDropdownAndPills() {
+      const select = document.getElementById('patronSelect');
+      const pillsContainer = document.getElementById('quickPatronPills');
+      const countBadge = document.getElementById('quickPatronCount');
+
+      if (!select) return;
+
+      // Preserve currently selected patronId, defaulting to first patron if none or invalid
+      const hasCurrent = activeAvatars.some(a => a.id === selectedPatronId);
+      if (!hasCurrent) {
+        selectedPatronId = activeAvatars.length > 0 ? activeAvatars[0].id : null;
+      }
+
+      // 1. Rebuild Dropdown Options (Way 1)
+      select.innerHTML = '';
+      if (activeAvatars.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = "";
+        opt.textContent = "No active patrons (Click + Seat)";
+        select.appendChild(opt);
+      } else {
+        activeAvatars.forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = `${p.avatar_emoji} ${p.name} (T${p.table_id})`;
+          if (p.id === selectedPatronId) {
+            opt.selected = true;
+          }
+          select.appendChild(opt);
+        });
+        if (selectedPatronId) {
+          select.value = selectedPatronId;
+        }
+      }
+
+      // 2. Render Quick-Switch Patron Pills (Way 3)
+      if (pillsContainer) {
+        pillsContainer.innerHTML = '';
+        activeAvatars.forEach(p => {
+          const isSelected = p.id === selectedPatronId;
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.onclick = () => selectPatronById(p.id);
+          chip.className = `shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono transition flex items-center gap-1.5 shadow-subtle ${
+            isSelected
+              ? 'bg-zinc-900 text-white font-bold ring-2 ring-zinc-900 ring-offset-1'
+              : 'bg-[#F4F4F3] hover:bg-zinc-200 text-zinc-700 border border-[#E5E5E3]'
+          }`;
+          chip.innerHTML = `<span>${p.avatar_emoji}</span><span>${p.name} · T${p.table_id}</span>`;
+          pillsContainer.appendChild(chip);
+        });
+
+        // Append + Join / Seat pill
+        const joinChip = document.createElement('button');
+        joinChip.type = 'button';
+        joinChip.onclick = () => openSeatModalForTable(null);
+        joinChip.className = "shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono text-[#059669] bg-[#D1FAE5] hover:bg-emerald-200 border border-emerald-300 font-semibold transition flex items-center gap-1";
+        joinChip.innerHTML = `<span>+</span><span>Join</span>`;
+        pillsContainer.appendChild(joinChip);
+      }
+
+      if (countBadge) {
+        countBadge.textContent = `${activeAvatars.length} Seated`;
+      }
+
+      // Update selected table ID for table highlight ring on canvas
+      const curr = activeAvatars.find(a => a.id === selectedPatronId);
+      selectedPatronTableId = curr ? curr.table_id : null;
+
+      updatePatronBaristaHeader();
+      updateOrderTracker();
+      renderPatronBaristaChatFeed();
+    }
+
+    function selectPatronById(id) {
+      selectedPatronId = id;
+      const select = document.getElementById('patronSelect');
+      if (select) {
+        select.value = id;
+      }
+      const curr = activeAvatars.find(a => a.id === id);
+      selectedPatronTableId = curr ? curr.table_id : null;
+      renderPatronDropdownAndPills();
+      playChime(659.25, 0.12);
+    }
+
+    function onPatronChange() {
+      const select = document.getElementById('patronSelect');
+      if (select && select.value) {
+        selectPatronById(parseInt(select.value));
+      }
+    }
+
+    async function fetchFloorState() {
+      try {
+        const res = await apiFetch('/api/floor-state');
+        if (res.ok) {
+          const data = await res.json();
+          handleFloorStateUpdate(data);
+        }
+      } catch (e) {
+        console.error("Floor state poll error:", e);
+      }
+    }
+
+    async function fetchPredictiveAnalytics() {
+      try {
+        const res = await apiFetch('/api/predict-wait');
+        const data = await res.json();
+        document.getElementById('predictiveItemName').textContent = data.predicted_item;
+        document.getElementById('predictiveWaitBadge').textContent = `~${data.dynamic_wait_sec}s prep`;
+        const hintEl = document.getElementById('predictiveFastTrackHint');
+        if (hintEl) {
+          if (data.fast_track_alternative) {
+            hintEl.textContent = `Fast-track swap: ${data.fast_track_alternative} (${data.ops_insight || 'lower queue'})`;
+            hintEl.classList.remove('hidden');
+          } else {
+            hintEl.classList.add('hidden');
+          }
+        }
+      } catch (e) {}
+    }
+
+    function orderPredictivePick() {
+      const item = document.getElementById('predictiveItemName').textContent;
+      if (item) placeOrder(item);
+    }
+
+    // ==========================================
+    // PATRON BARISTA CHAT LOGIC
+    // ==========================================
+    function updatePatronBaristaHeader() {
+      const patron = activeAvatars.find(a => a.id === selectedPatronId);
+      const tag = document.getElementById('patronBaristaTableTag');
+      if (patron && tag) {
+        tag.textContent = `Table ${patron.table_id} (${patron.name})`;
+      } else if (tag) {
+        tag.textContent = 'Table 1';
+      }
+    }
+
+    function renderPatronBaristaChatFeed() {
+      const feed = document.getElementById('patronBaristaChatFeed');
+      if (!feed) return;
+      feed.innerHTML = '';
+
+      const patron = activeAvatars.find(a => a.id === selectedPatronId) || { table_id: 2 };
+      const tableId = patron.table_id;
+
+      const relevant = activeBaristaMessages.filter(m => 
+        m.table_id === tableId || m.target_table_id === tableId || m.table_id === 0
+      );
+
+      if (relevant.length === 0) {
+        feed.innerHTML = '<div class="text-[11px] text-zinc-400 italic p-3 text-center">No messages yet. Ask the barista desk anything! ☕</div>';
+        return;
+      }
+
+      relevant.forEach(m => {
+        const div = document.createElement('div');
+        if (m.sender_role === 'barista') {
+          div.className = 'p-2.5 rounded-2xl bg-amber-50/80 border border-amber-200/90 text-xs shadow-subtle';
+          div.innerHTML = `
+            <div class="flex items-center justify-between text-[#D97706] font-mono text-[10px] mb-1 font-semibold">
+              <span class="flex items-center gap-1"><span>👨🍳</span> <span>${m.sender_name}</span></span>
+              <span>Barista Desk</span>
+            </div>
+            <p class="text-zinc-800 leading-snug font-medium">${m.message}</p>
+          `;
+        } else {
+          div.className = 'p-2.5 rounded-2xl bg-white border border-[#E5E5E3] text-xs shadow-subtle';
+          div.innerHTML = `
+            <div class="flex items-center justify-between text-zinc-400 font-mono text-[10px] mb-1">
+              <span class="font-semibold text-zinc-700">${m.sender_name}</span>
+              <span>Table ${m.table_id}</span>
+            </div>
+            <p class="text-zinc-800 leading-snug">${m.message}</p>
+          `;
+        }
+        feed.appendChild(div);
+      });
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    async function handleSendPatronBaristaChat(e) {
+      e.preventDefault();
+      const input = document.getElementById('patronBaristaChatInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const patron = activeAvatars.find(a => a.id === selectedPatronId) || activeAvatars[0] || { name: "Guest", table_id: 2 };
+
+      input.value = '';
+      playChime(587.33, 0.15);
+
+      try {
+        await apiFetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            channel: 'barista',
+            sender_role: 'customer',
+            sender_name: patron.name,
+            table_id: patron.table_id,
+            message: text
+          })
+        });
+        fetchFloorState();
+      } catch (err) {
+        console.error("Barista chat send error:", err);
+      }
+    }
+
+    function sendQuickPrompt(promptText) {
+      document.getElementById('patronBaristaChatInput').value = promptText;
+      const form = document.getElementById('patronBaristaChatForm');
+      form.dispatchEvent(new Event('submit', { cancelable: true }));
+    }
+
+    // ==========================================
+    // BARISTA ADMIN OPERATIONAL DASHBOARD
+    // ==========================================
+    function renderBaristaAdminDashboard() {
+      // 1. KPI Strip
+      const queued = activeOrders.filter(o => o.status === 'QUEUED');
+      const brewing = activeOrders.filter(o => o.status === 'BREWING');
+      const delivering = activeOrders.filter(o => o.status === 'DELIVERING');
+      const activeTotal = queued.length + brewing.length + delivering.length;
+
+      document.getElementById('kpiActiveOrdersCount').textContent = activeTotal;
+      document.getElementById('kpiActiveBreakdown').textContent = `${queued.length}Q • ${brewing.length}B • ${delivering.length}D`;
+      document.getElementById('kpiAvgPrepTime').textContent = `${latestAvgPrepSec}s`;
+      const espressoQueueWait = stationLoads && stationLoads.espresso ? stationLoads.espresso.active_wait_sec : 0;
+      const espressoWaitEl = document.getElementById('kpiEspressoWait');
+      if (espressoWaitEl) {
+        espressoWaitEl.textContent = `Espresso ${espressoQueueWait}s queue`;
+      }
+      document.getElementById('kpiOccupancy').textContent = `${activeAvatars.length} / 6`;
+
+      // 2. Render Left Column Queue Lanes
+      const queueList = document.getElementById('adminOrdersQueueList');
+      queueList.innerHTML = '';
+
+      const pendingOrders = activeOrders.filter(o => o.status !== 'AT_TABLE' && o.status !== 'CANCELLED');
+
+      if (pendingOrders.length === 0) {
+        queueList.innerHTML = `
+          <div class="p-8 text-center bg-[#FAF9F6] rounded-2xl border border-dashed border-[#E5E5E3]">
+            <div class="text-3xl mb-2">☕✨</div>
+            <div class="font-bold text-sm text-zinc-800">All Orders Complete & Served!</div>
+            <p class="text-xs text-zinc-500 mt-1">New guest orders placed via phone or patron view will appear here in real time.</p>
+          </div>
+        `;
+      } else {
+        pendingOrders.forEach(o => {
+          const card = document.createElement('div');
+          let statusBadgeClass = '';
+          let actionBtnHtml = '';
+
+          if (o.status === 'QUEUED') {
+            statusBadgeClass = 'bg-amber-100 text-amber-800 border-amber-300';
+            actionBtnHtml = `
+              <button onclick="setOrderStatus(${o.id}, 'BREWING', 'Starting espresso extraction!')" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-mono font-semibold transition shadow-subtle flex items-center gap-1.5">
+                <span>▶</span><span>Start Brewing</span>
+              </button>
+            `;
+          } else if (o.status === 'BREWING') {
+            statusBadgeClass = 'bg-emerald-100 text-emerald-800 border-emerald-300';
+            actionBtnHtml = `
+              <button onclick="setOrderStatus(${o.id}, 'DELIVERING', 'Handed to Mocha for table delivery!')" class="px-3 py-1.5 bg-[#059669] hover:bg-emerald-700 text-white rounded-xl text-xs font-mono font-semibold transition shadow-subtle flex items-center gap-1.5 animate-pulse">
+                <span>🐱</span><span>Send Mocha</span>
+              </button>
+            `;
+          } else if (o.status === 'DELIVERING') {
+            statusBadgeClass = 'bg-indigo-100 text-indigo-800 border-indigo-300';
+            actionBtnHtml = `
+              <button onclick="setOrderStatus(${o.id}, 'AT_TABLE', 'Served fresh at table!')" class="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-white rounded-xl text-xs font-mono font-semibold transition shadow-subtle flex items-center gap-1.5">
+                <span>✓</span><span>Complete (At Table)</span>
+              </button>
+            `;
+          }
+
+          card.className = "p-3.5 rounded-2xl bg-[#FAF9F6] border border-[#E5E5E3] shadow-subtle flex flex-col gap-2.5 transition hover:bg-white";
+          card.innerHTML = `
+            <div class="flex items-start justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-xl">☕</span>
+                <div>
+                  <div class="font-bold text-xs text-zinc-900">${o.item_name}</div>
+                  <div class="text-[11px] font-mono text-zinc-500">
+                    <span class="font-semibold text-zinc-800">T${o.table_id}</span> • ${o.customer_name} • <span class="capitalize text-zinc-600">${o.station}</span>
+                  </div>
+                </div>
+              </div>
+              <span class="text-[10px] font-mono uppercase font-bold px-2 py-0.5 rounded-full border ${statusBadgeClass}">
+                ${o.status}
+              </span>
+            </div>
+
+            <div class="p-2 bg-white rounded-xl border border-[#F0F0EE] text-[11px] text-zinc-600 italic">
+              "${o.barista_note || 'Handcrafting with artisanal care.'}"
+            </div>
+
+            <div class="flex items-center justify-between pt-1 border-t border-[#F0F0EE]">
+              <div class="text-[10px] font-mono text-zinc-400">
+                Prep Target: ${o.prep_time_sec || 45}s
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button onclick="setOrderStatus(${o.id}, 'CANCELLED')" class="px-2 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-600 rounded-lg text-[10px] font-mono transition">
+                  Cancel
+                </button>
+                ${actionBtnHtml}
+              </div>
+            </div>
+          `;
+          queueList.appendChild(card);
+        });
+      }
+
+      // 3. Render Floor Radar
+      renderAdminRadar();
+
+      // 4. Render 1-Tap Gemini Suggested Reply
+      renderSuggestedReplyCard();
+
+      // 5. Render Barista Chat Feed
+      renderAdminBaristaChatFeed();
+    }
+
+    function renderAdminRadar() {
+      const grid = document.getElementById('adminTableRadarGrid');
+      grid.innerHTML = '';
+
+      const avatarByTable = new Map();
+      activeAvatars.forEach(av => avatarByTable.set(av.table_id, av));
+
+      const orderByTable = new Map();
+      activeOrders.forEach(o => {
+        if (o.status !== 'CANCELLED') orderByTable.set(o.table_id, o);
+      });
+
+      for (let i = 1; i <= 6; i++) {
+        const av = avatarByTable.get(i);
+        const order = orderByTable.get(i);
+
+        let dotColor = '#D4D4D8';
+        let statusText = 'Empty';
+
+        if (av) {
+          if (order) {
+            if (order.status === 'AT_TABLE') {
+              dotColor = '#059669';
+              statusText = 'Served';
+            } else if (order.status === 'BREWING') {
+              dotColor = '#D97706';
+              statusText = 'Brewing';
+            } else if (order.status === 'DELIVERING') {
+              dotColor = '#4F46E5';
+              statusText = 'Transit';
+            } else {
+              dotColor = '#EAB308';
+              statusText = 'Queued';
+            }
+          } else {
+            dotColor = '#059669';
+            statusText = 'Seated';
+          }
+        }
+
+        const div = document.createElement('div');
+        div.onclick = () => filterAdminChat(i, null);
+        div.className = `p-2 rounded-xl border transition cursor-pointer text-center flex flex-col items-center justify-between ${
+          currentAdminChatFilter == i ? 'bg-zinc-900 text-white border-zinc-900 shadow-subtle' : 'bg-[#FAF9F6] border-[#E5E5E3] hover:bg-white text-zinc-800'
+        }`;
+        div.innerHTML = `
+          <div class="flex items-center justify-between w-full mb-1">
+            <span class="font-bold text-[10px] font-mono">T${i}</span>
+            <span class="w-1.5 h-1.5 rounded-full" style="background-color: ${dotColor}"></span>
+          </div>
+          <div class="text-base my-0.5">${av ? av.avatar_emoji : '🪑'}</div>
+          <div class="text-[9px] font-mono truncate w-full font-medium">${av ? av.name : 'Open'}</div>
+          <div class="text-[8px] font-mono opacity-60 uppercase">${statusText}</div>
+        `;
+        grid.appendChild(div);
+      }
+    }
+
+    function renderSuggestedReplyCard() {
+      const card = document.getElementById('geminiSuggestedReplyCard');
+      if (latestSuggestedBaristaReply && latestSuggestedBaristaReply.suggested_reply) {
+        card.classList.remove('hidden');
+        document.getElementById('suggestedTargetTableBadge').textContent = `Table ${latestSuggestedBaristaReply.table_id} • ${latestSuggestedBaristaReply.sender_name}`;
+        document.getElementById('geminiSuggestedReplyText').textContent = `"${latestSuggestedBaristaReply.suggested_reply}"`;
+      } else {
+        card.classList.add('hidden');
+      }
+    }
+
+    async function sendGeminiSuggestedReply() {
+      if (!latestSuggestedBaristaReply) return;
+      const text = latestSuggestedBaristaReply.suggested_reply;
+      const tableId = latestSuggestedBaristaReply.table_id;
+
+      try {
+        await apiFetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            channel: 'barista',
+            sender_role: 'barista',
+            sender_name: 'Barista Alex',
+            table_id: 0,
+            target_table_id: tableId,
+            message: text
+          })
+        });
+        latestSuggestedBaristaReply = null;
+        document.getElementById('geminiSuggestedReplyCard').classList.add('hidden');
+        playChime(783.99, 0.2);
+        fetchFloorState();
+      } catch (e) {
+        console.error("Error sending suggested reply:", e);
+      }
+    }
+
+    function editGeminiSuggestedReply() {
+      if (!latestSuggestedBaristaReply) return;
+      document.getElementById('adminBaristaChatInput').value = latestSuggestedBaristaReply.suggested_reply;
+      document.getElementById('adminTargetTableSelect').value = latestSuggestedBaristaReply.table_id;
+      document.getElementById('adminBaristaChatInput').focus();
+    }
+
+    function filterAdminChat(tableId, btn) {
+      currentAdminChatFilter = tableId;
+      document.querySelectorAll('.admin-chat-pill').forEach(p => {
+        p.className = "admin-chat-pill px-2 py-0.5 rounded-full bg-[#F4F4F3] border border-[#E5E5E3] text-zinc-600 transition";
+      });
+      if (btn) {
+        btn.className = "admin-chat-pill px-2 py-0.5 rounded-full bg-zinc-900 text-white font-semibold transition";
+      }
+      renderAdminRadar();
+      renderAdminBaristaChatFeed();
+    }
+
+    function renderAdminBaristaChatFeed() {
+      const feed = document.getElementById('adminBaristaChatFeed');
+      feed.innerHTML = '';
+
+      let list = activeBaristaMessages;
+      if (currentAdminChatFilter !== 'all') {
+        const t = parseInt(currentAdminChatFilter);
+        list = list.filter(m => m.table_id === t || m.target_table_id === t);
+      }
+
+      if (list.length === 0) {
+        feed.innerHTML = `<div class="text-[11px] text-zinc-400 italic p-3 text-center">No messages for this table filter.</div>`;
+        return;
+      }
+
+      list.forEach(m => {
+        const div = document.createElement('div');
+        if (m.sender_role === 'barista') {
+          div.className = 'p-2 rounded-xl bg-amber-50/80 border border-amber-200/90 text-xs shadow-subtle';
+          div.innerHTML = `
+            <div class="flex items-center justify-between text-[#D97706] font-mono text-[9px] mb-0.5 font-bold">
+              <span>👨🍳 Barista Desk ➔ Table ${m.target_table_id || 'All'}</span>
+              <span>Sent</span>
+            </div>
+            <p class="text-zinc-800 leading-snug">${m.message}</p>
+          `;
+        } else {
+          div.className = 'p-2 rounded-xl bg-[#FAF9F6] border border-[#E5E5E3] text-xs shadow-subtle';
+          div.innerHTML = `
+            <div class="flex items-center justify-between text-zinc-500 font-mono text-[9px] mb-0.5">
+              <span class="font-bold text-zinc-800">${m.sender_name} (Table ${m.table_id})</span>
+              <span>Customer</span>
+            </div>
+            <p class="text-zinc-800 leading-snug">${m.message}</p>
+          `;
+        }
+        feed.appendChild(div);
+      });
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    async function handleSendAdminBaristaChat(e) {
+      e.preventDefault();
+      const input = document.getElementById('adminBaristaChatInput');
+      const text = input.value.trim();
+      const targetTable = parseInt(document.getElementById('adminTargetTableSelect').value);
+      if (!text) return;
+
+      input.value = '';
+      playChime(659.25, 0.15);
+
+      try {
+        await apiFetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            channel: 'barista',
+            sender_role: 'barista',
+            sender_name: 'Barista Alex',
+            table_id: 0,
+            target_table_id: targetTable === 0 ? null : targetTable,
+            message: text
+          })
+        });
+        fetchFloorState();
+      } catch (err) {
+        console.error("Admin chat error:", err);
+      }
+    }
+
+    async function setOrderStatus(orderId, newStatus, customNote = null) {
+      try {
+        await apiFetch(`/api/orders/${orderId}/status`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            status: newStatus,
+            barista_note: customNote
+          })
+        });
+        playChime(783.99, 0.2);
+        fetchFloorState();
+      } catch (e) {
+        console.error("Set order status error:", e);
+      }
+    }
+
+    // ==========================================
+    // LOUNGE CHAT & ORDERING HELPERS
+    // ==========================================
+    function renderChatFeed() {
+      const feed = document.getElementById('chatFeed');
+      if (!feed) return;
+      feed.innerHTML = '';
+
+      activeLoungeMessages.forEach(m => {
+        const div = document.createElement('div');
+        if (m.is_ai) {
+          div.className = 'p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs shadow-subtle';
+          div.innerHTML = `
+            <div class="flex items-center gap-1 text-[#D97706] font-mono font-semibold text-[10px] mb-0.5">
+              <span>🐱</span><span>${m.sender_name}</span>
+            </div>
+            <p class="text-zinc-800 leading-snug italic">${m.message}</p>
+          `;
+        } else {
+          div.className = 'p-2.5 rounded-xl bg-[#F8F8F7] border border-[#E5E5E3] text-xs shadow-subtle';
+          div.innerHTML = `
+            <div class="flex items-center justify-between text-zinc-400 font-mono text-[10px] mb-0.5">
+              <span class="font-semibold text-zinc-700">${m.sender_name}</span>
+              <span>Table ${m.table_id}</span>
+            </div>
+            <p class="text-zinc-800 leading-snug">${m.message}</p>
+          `;
+        }
+        feed.appendChild(div);
+      });
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    async function handleSendChat(e) {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const patron = activeAvatars.find(a => a.id === selectedPatronId) || activeAvatars[0] || { name: "Guest", table_id: 1 };
+
+      input.value = '';
+      playChime(587.33, 0.15);
+
+      try {
+        const res = await apiFetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            channel: 'lounge',
+            sender_name: patron.name,
+            table_id: patron.table_id,
+            message: text
+          })
+        });
+        const data = await res.json();
+        if (data.mocha_response) {
+          speakMocha(data.mocha_response.message);
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function switchDockTab(tab) {
+      ['menu', 'chat', 'barista'].forEach(t => {
+        const btn = document.getElementById(`tab${t.charAt(0).toUpperCase() + t.slice(1)}Btn`);
+        const content = document.getElementById(`tab${t.charAt(0).toUpperCase() + t.slice(1)}Content`);
+
+        if (t === tab) {
+          btn.className = "flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all duration-150 bg-white text-zinc-900 shadow-subtle border border-[#E5E5E3] flex items-center justify-center gap-1";
+          content.classList.remove('hidden');
+          content.classList.add('flex');
+        } else {
+          btn.className = "flex-1 py-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900 rounded-lg transition-all duration-150 flex items-center justify-center gap-1";
+          content.classList.add('hidden');
+          content.classList.remove('flex');
+        }
+      });
+    }
+
+    function filterCategory(category, btn) {
+      document.querySelectorAll('.cat-pill').forEach(p => {
+        p.className = "cat-pill px-2.5 py-0.5 rounded-full font-medium text-zinc-500 hover:text-zinc-900 bg-[#F4F4F3] border border-[#E5E5E3] transition whitespace-nowrap";
+      });
+      btn.className = "cat-pill px-2.5 py-0.5 rounded-full font-medium transition bg-zinc-900 text-white shadow-subtle whitespace-nowrap";
+
+      document.querySelectorAll('.menu-item-btn').forEach(item => {
+        if (category === 'All' || item.dataset.category === category) {
+          item.classList.remove('hidden');
+          item.classList.add('flex');
+        } else {
+          item.classList.add('hidden');
+          item.classList.remove('flex');
+        }
+      });
+      playChime(523.25, 0.12);
+    }
+
+    function openSeatModalForTable(tableId) {
+      pendingTargetTableId = tableId ? Number(tableId) : null;
+      const modal = document.getElementById('checkInModal');
+      const pill = document.getElementById('targetTablePill');
+      const text = document.getElementById('targetTableNumText');
+      const moodInput = document.getElementById('custMood');
+
+      if (pendingTargetTableId) {
+        if (pill) pill.classList.remove('hidden');
+        if (text) text.textContent = `Table ${pendingTargetTableId}`;
+        if (moodInput && !moodInput.value) {
+          moodInput.value = `Afternoon coffee at Table ${pendingTargetTableId}`;
+        }
+      } else {
+        if (pill) pill.classList.add('hidden');
+      }
+
+      modal.classList.remove('hidden');
+      playChime(587.33, 0.15);
+    }
+
+    function closeSeatModal() {
+      pendingTargetTableId = null;
+      document.getElementById('checkInModal').classList.add('hidden');
+    }
+
+    function selectAvatar(emoji, btn) {
+      document.getElementById('selectedAvatar').value = emoji;
+      document.querySelectorAll('.avatar-opt').forEach(b => {
+        b.classList.remove('border-zinc-900');
+        b.classList.add('border-transparent');
+      });
+      btn.classList.add('border-zinc-900');
+      btn.classList.remove('border-transparent');
+    }
+
+    async function handleCheckIn(e) {
+      e.preventDefault();
+      const name = document.getElementById('custName').value.trim();
+      const emoji = document.getElementById('selectedAvatar').value;
+      const mood = document.getElementById('custMood').value.trim();
+      const requestedTableId = pendingTargetTableId;
+
+      closeSeatModal();
+      playChime(659.25, 0.25);
+
+      try {
+        const payload = { name, avatar_emoji: emoji, mood };
+        if (requestedTableId) {
+          payload.table_id = requestedTableId;
+        }
+        const res = await apiFetch('/api/enter', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        document.getElementById('checkInForm').reset();
+        if (data.greeting) speakMocha(data.greeting);
+        if (data.avatar && data.avatar.id) {
+          selectedPatronId = data.avatar.id;
+        }
+        fetchFloorState();
+      } catch (err) {
+        alert("Check in error: " + err);
+      }
+    }
+
+    async function placeOrder(itemName) {
+      if (!selectedPatronId) {
+        alert("Please seat or select a customer first!");
+        return;
+      }
+
+      try {
+        const res = await apiFetch('/api/order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ avatar_id: selectedPatronId, item_name: itemName })
+        });
+        const order = await res.json();
+        playChime(783.99, 0.25);
+
+        if (order.barista_note) {
+          document.getElementById('baristaNoteText').textContent = `"${order.barista_note}"`;
+        }
+        fetchFloorState();
+      } catch (err) {
+        console.error("Order error:", err);
+      }
+    }
+
+    function updateOrderTracker() {
+      const patronOrder = [...activeOrders].reverse().find(o => o.avatar_id === selectedPatronId);
+
+      const statusBadge = document.getElementById('activeOrderStatusText');
+      const progressBar = document.getElementById('progressBar');
+      const baristaNoteEl = document.getElementById('baristaNoteText');
+
+      const sQueued = document.getElementById('stepQueued');
+      const sBrewing = document.getElementById('stepBrewing');
+      const sDelivering = document.getElementById('stepDelivering');
+      const sAtTable = document.getElementById('stepAtTable');
+
+      [sQueued, sBrewing, sDelivering, sAtTable].forEach(el => {
+        el.className = 'text-zinc-400 flex flex-col items-center gap-0.5';
+        el.querySelector('div').className = 'w-4 h-4 rounded-full bg-white border border-[#E5E5E3] flex items-center justify-center text-[9px] text-zinc-400';
+      });
+
+      if (!patronOrder || patronOrder.status === 'CANCELLED') {
+        statusBadge.textContent = 'Idle';
+        progressBar.style.width = '0%';
+        if (baristaNoteEl) {
+          baristaNoteEl.textContent = '"Ready to craft an artisanal drink whenever you order."';
+        }
+        return;
+      }
+
+      statusBadge.textContent = `${patronOrder.item_name} • ${patronOrder.status}`;
+      if (patronOrder.barista_note) {
+        document.getElementById('baristaNoteText').textContent = `"${patronOrder.barista_note}"`;
+      }
+
+      function highlightStep(stepEl) {
+        stepEl.className = 'text-zinc-900 font-bold flex flex-col items-center gap-0.5';
+        stepEl.querySelector('div').className = 'w-4 h-4 rounded-full bg-zinc-900 text-white flex items-center justify-center text-[9px] shadow-subtle';
+      }
+
+      function doneStep(stepEl) {
+        stepEl.className = 'text-[#059669] flex flex-col items-center gap-0.5';
+        stepEl.querySelector('div').className = 'w-4 h-4 rounded-full bg-[#D1FAE5] text-[#059669] border border-[#059669]/30 flex items-center justify-center text-[9px] font-bold';
+      }
+
+      if (patronOrder.status === 'QUEUED') {
+        progressBar.style.width = '25%';
+        highlightStep(sQueued);
+      } else if (patronOrder.status === 'BREWING') {
+        progressBar.style.width = '50%';
+        doneStep(sQueued);
+        highlightStep(sBrewing);
+      } else if (patronOrder.status === 'DELIVERING') {
+        progressBar.style.width = '75%';
+        doneStep(sQueued);
+        doneStep(sBrewing);
+        highlightStep(sDelivering);
+      } else if (patronOrder.status === 'AT_TABLE') {
+        progressBar.style.width = '100%';
+        doneStep(sQueued);
+        doneStep(sBrewing);
+        doneStep(sDelivering);
+        highlightStep(sAtTable);
+      }
+    }
+
+    async function resetFloor() {
+      if (!confirm("Reset floor to demo baseline (Rohan, Ananya, Kabir & Sneha)?")) return;
+      try {
+        await apiFetch('/api/reset', { method: 'POST' });
+        previousOrderStatuses.clear();
+        closeIcebreakerPopover();
+        fetchFloorState();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function pollDBHealth() {
+      try {
+        const res = await apiFetch('/api/health');
+        const data = await res.json();
+        const prefix = data.database && data.database.type === 'in-browser-demo' ? 'Demo' : 'DB';
+        document.getElementById('dbStatsText').textContent = `${prefix}: ${data.table_counts.avatars}P • ${data.table_counts.orders}O • ${data.table_counts.menu_items}M`;
+      } catch (e) {}
+    }
+
+    // ==========================================
+    // STARTUP INITIALIZATION & IMMEDIATE HYDRATION
+    // ==========================================
+    // 1. Fire immediately during script execution so fetch is in-flight before DOM load
+    fetchFloorState();
+
+    // 2. Fire on DOMContentLoaded for clean DOM element attachment
+    document.addEventListener('DOMContentLoaded', () => {
+      resizeCanvas();
+      fetchFloorState();
+      connectSSEStream();
+      fetchPredictiveAnalytics();
+      pollDBHealth();
+    });
+
+    // 3. Fire on full page load and begin recurring timer loops
+    window.addEventListener('load', () => {
+      resizeCanvas();
+      fetchFloorState();
+      setInterval(fetchPredictiveAnalytics, 8000);
+      setInterval(pollDBHealth, 6000);
+      requestAnimationFrame(render2DLoop);
+    });
+  </script>
+</body>
+</html>

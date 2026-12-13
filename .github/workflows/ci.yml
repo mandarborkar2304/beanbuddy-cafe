@@ -1,0 +1,42 @@
+name: BeanBuddy CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test-and-verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest httpx
+
+      - name: Syntax & frontend integrity check
+        run: |
+          python -m py_compile main.py
+          python -c "
+          with open('static/index.html', 'r', encoding='utf-8') as f:
+              html = f.read()
+          for marker in ['cafeCanvas', 'patronSelect', 'quickPatronPills', 'adminViewContainer', 'apiFetch', 'buildStaticFloorSnapshot']:
+              assert marker in html, f'Missing marker: {marker}'
+          print('Frontend integrity check passed:', len(html), 'chars')
+          "
+
+      - name: Run FastAPI SLA & API tests (SQLite offline mode)
+        env:
+          DATABASE_URL: sqlite:///./ci_test.db
+        run: pytest -v tests/

@@ -1,0 +1,35 @@
+name: Optional Cloud Run Deploy (Google Cloud)
+
+on:
+  workflow_dispatch:
+    inputs:
+      region:
+        description: "Google Cloud Run region"
+        required: true
+        default: "asia-south1"
+
+jobs:
+  deploy-cloudrun:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy to Cloud Run with Cloud SQL
+        env:
+          REGION: ${{ github.event.inputs.region }}
+        run: |
+          gcloud run deploy beanbuddy-cafe \
+            --source . \
+            --region "$REGION" \
+            --allow-unauthenticated \
+            --add-cloudsql-instances "${{ secrets.INSTANCE_CONNECTION_NAME }}" \
+            --set-env-vars "GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }},INSTANCE_CONNECTION_NAME=${{ secrets.INSTANCE_CONNECTION_NAME }},DB_USER=${{ secrets.DB_USER }},DB_PASS=${{ secrets.DB_PASS }},DB_NAME=${{ secrets.DB_NAME }}"
