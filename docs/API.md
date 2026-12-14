@@ -1,16 +1,16 @@
-# BeanBuddy API Reference
+# BeanBuddy API Reference (`v4.0.0`)
 
-All API endpoints are served by FastAPI (`main.py`). Structured JSON logs record `time`, `method`, `path`, `status_code`, and `duration_ms` for every non-stream HTTP request.
+All 15 endpoints are served by FastAPI (`main.py`). Structured JSON logs record `time`, `method`, `path`, `status_code`, and `duration_ms` for every non-stream HTTP request.
 
 ---
 
 ## Frontend & Static Assets
 
 ### `GET /`
-Serves `static/index.html` with `Cache-Control: no-store, no-cache, must-revalidate`.
+Serves `static/index.html` with `Cache-Control: no-store, no-cache, must-revalidate` and `Pragma: no-cache`.
 
 ### `GET /favicon.ico`
-Returns an inline SVG icon (`image/svg+xml`, `200 OK`).
+Returns an inline SVG coffee icon (`image/svg+xml`, `200 OK`).
 
 ---
 
@@ -23,10 +23,19 @@ Returns an inline SVG icon (`image/svg+xml`, `200 OK`).
 
 ### `GET /api/floor-state`
 - **Query Param**: `auto_sim` (optional `bool`)
-- **Response**: `200 OK` JSON snapshot with identical structure to `/api/stream` (used for immediate hydration and SSE fallback).
+- **Response**: `200 OK` JSON snapshot built by shared `build_floor_snapshot()` (identical payload and auto-sim behavior to `/api/stream`).
 
 ### `GET /api/health`
 Returns database backend type (`postgresql` or `sqlite`), ping `latency_ms`, live table row counts (`avatars`, `orders`, `menu_items`, `messages`), Gemini status (`active` vs `fallback_mode`), and `auto_sim`.
+```json
+{
+  "status": "healthy",
+  "database": { "type": "sqlite", "connected": true, "latency_ms": 0.45 },
+  "table_counts": { "avatars": 3, "orders": 3, "menu_items": 13, "messages": 7 },
+  "gemini": { "status": "fallback_mode", "model": "gemini-2.5-flash" },
+  "auto_sim": true
+}
+```
 
 ---
 
@@ -42,10 +51,10 @@ Seats a guest and returns Mocha's welcome greeting and drink recommendation.
   "table_id": 4
 }
 ```
-- `table_id` is optional; if provided and unoccupied in `1..6`, the guest is seated at that exact table.
+- `table_id` is optional; when provided and unoccupied in `1..6`, the guest is seated at that exact table.
 
 ### `POST /api/order`
-Creates a `LiveOrder` in `QUEUED` state with station mapping (`espresso`, `cold_bar`, `kitchen`) and a Gemini barista note.
+Creates a `LiveOrder` in `QUEUED` state with station mapping (`espresso`, `cold_bar`, `kitchen`), prep target (`prep_time_sec`), and a Gemini barista note.
 ```json
 {
   "avatar_id": 4,
@@ -86,7 +95,7 @@ Handles both `lounge` and `barista` channels.
 }
 ```
 - When `channel == "lounge"`: Generates a witty `mocha_response` from `Mocha (🐱)`.
-- When `channel == "barista"` and `sender_role == "customer"`: Generates `suggested_barista_reply` grounded in the table's latest `LiveOrder`.
+- When `channel == "barista"` and `sender_role == "customer"`: Generates `suggested_barista_reply` grounded in the table's latest `LiveOrder`. Once a `barista` reply is posted for that `table_id`, `suggested_barista_reply` clears automatically in subsequent floor snapshots.
 
 ### `POST /api/icebreaker`
 Generates a tailored `<22 word` icebreaker between two patrons.
